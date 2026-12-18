@@ -1,0 +1,93 @@
+---
+source: apps/mail/tests/mail.rs
+expression: "open(&mut kit, INBOX).await"
+---
+{
+  "screen": "mail/inbox",
+  "version": 0,
+  "catalog": 1,
+  "root": "page",
+  "state": {
+    "threads": [
+      {
+        "screen": "mail/thread/1",
+        "sender": "Tom Becker",
+        "subject": "Dinner on Friday?",
+        "time": "09:58",
+        "unread": true
+      },
+      {
+        "screen": "mail/thread/2",
+        "sender": "City Library",
+        "subject": "Your loan ends in three days",
+        "time": "08:12",
+        "unread": true
+      },
+      {
+        "screen": "mail/thread/3",
+        "sender": "office@example.org",
+        "subject": "Annual statement",
+        "time": "7 Dec",
+        "unread": false
+      }
+    ]
+  },
+  "elements": {
+    "header": {
+      "type": "Header",
+      "props": {
+        "place": "App",
+        "trail": [
+          "Mail"
+        ],
+        "title": "Inbox",
+        "note": "2 unread"
+      }
+    },
+    "page": {
+      "type": "Screen",
+      "props": {},
+      "children": [
+        "header",
+        "threads"
+      ]
+    },
+    "thread": {
+      "type": "MailRow",
+      "props": {
+        "sender": {
+          "$item": "/sender"
+        },
+        "subject": {
+          "$item": "/subject"
+        },
+        "time": {
+          "$item": "/time"
+        },
+        "unread": {
+          "$item": "/unread"
+        },
+        "selected": false
+      },
+      "on": {
+        "press": {
+          "action": "navigate",
+          "params": {
+            "screen": {
+              "$item": "/screen"
+            }
+          }
+        }
+      }
+    },
+    "threads": {
+      "type": "List",
+      "props": {
+        "items": {
+          "$state": "/threads"
+        },
+        "template": "thread"
+      }
+    }
+  }
+}

@@ -1,0 +1,173 @@
+---
+source: apps/mail/tests/mail.rs
+expression: "open(&mut kit, OFFICE).await"
+---
+{
+  "screen": "mail/thread/3",
+  "version": 0,
+  "catalog": 1,
+  "root": "page",
+  "state": {
+    "thread": {
+      "count": "1 mail",
+      "messages": [
+        {
+          "address": "office@example.org",
+          "body": "<p>Your annual statement is ready.</p>",
+          "recipients": "to Sam Reed, jo@example.org",
+          "sender": "office@example.org",
+          "time": "7 Dec"
+        }
+      ],
+      "read": true,
+      "subject": "Annual statement",
+      "unread": false
+    }
+  },
+  "elements": {
+    "count": {
+      "type": "Text",
+      "props": {
+        "text": {
+          "$state": "/thread/count"
+        },
+        "muted": true
+      }
+    },
+    "header": {
+      "type": "Header",
+      "props": {
+        "place": "Deep",
+        "trail": [
+          "Mail",
+          "Inbox"
+        ],
+        "title": {
+          "$state": "/thread/subject"
+        }
+      }
+    },
+    "mail": {
+      "type": "Mail",
+      "props": {
+        "sender": {
+          "$item": "/sender"
+        },
+        "address": {
+          "$item": "/address"
+        },
+        "recipients": {
+          "$item": "/recipients"
+        },
+        "time": {
+          "$item": "/time"
+        },
+        "body": {
+          "$item": "/body"
+        },
+        "own": false
+      }
+    },
+    "mails": {
+      "type": "List",
+      "props": {
+        "items": {
+          "$state": "/thread/messages"
+        },
+        "template": "mail"
+      }
+    },
+    "mark_read": {
+      "type": "Button",
+      "props": {
+        "kind": "Quiet",
+        "label": "Mark as read",
+        "disabled": false
+      },
+      "on": {
+        "press": {
+          "action": "mail.mark_read",
+          "params": {
+            "read": true,
+            "thread": 3
+          },
+          "optimistic": [
+            {
+              "op": "replace",
+              "path": "/thread/unread",
+              "value": false
+            },
+            {
+              "op": "replace",
+              "path": "/thread/read",
+              "value": true
+            }
+          ]
+        }
+      },
+      "visible": {
+        "$state": "/thread/unread"
+      }
+    },
+    "mark_unread": {
+      "type": "Button",
+      "props": {
+        "kind": "Quiet",
+        "label": "Mark as unread",
+        "disabled": false
+      },
+      "on": {
+        "press": {
+          "action": "mail.mark_read",
+          "params": {
+            "read": false,
+            "thread": 3
+          },
+          "optimistic": [
+            {
+              "op": "replace",
+              "path": "/thread/unread",
+              "value": true
+            },
+            {
+              "op": "replace",
+              "path": "/thread/read",
+              "value": false
+            }
+          ]
+        }
+      },
+      "visible": {
+        "$state": "/thread/read"
+      }
+    },
+    "page": {
+      "type": "Screen",
+      "props": {},
+      "children": [
+        "header",
+        "summary",
+        "mails"
+      ]
+    },
+    "subject": {
+      "type": "Text",
+      "props": {
+        "text": {
+          "$state": "/thread/subject"
+        },
+        "muted": false
+      }
+    },
+    "summary": {
+      "type": "Row",
+      "props": {},
+      "children": [
+        "subject",
+        "count",
+        "mark_read",
+        "mark_unread"
+      ]
+    }
+  }
+}

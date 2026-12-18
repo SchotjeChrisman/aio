@@ -1,0 +1,201 @@
+---
+source: apps/mail/tests/mail.rs
+expression: "open(&mut kit, DINNER).await"
+---
+{
+  "screen": "mail/thread/1",
+  "version": 0,
+  "catalog": 1,
+  "root": "page",
+  "state": {
+    "thread": {
+      "count": "2 mails",
+      "messages": [
+        {
+          "address": "mara@example.org",
+          "body": "<p>Hi, shall we have dinner on Friday?<br>I found a place near the harbour.</p>",
+          "recipients": "to Sam Reed, jo@example.org",
+          "sender": "Mara Lind",
+          "time": "09:41"
+        },
+        {
+          "address": "tom@example.org",
+          "body": "<p>I am in. Can we make it 20:00? &lt;my train&gt; gets in at 19:40.</p>",
+          "recipients": "to Sam Reed, jo@example.org",
+          "sender": "Tom Becker",
+          "time": "09:58"
+        }
+      ],
+      "read": false,
+      "subject": "Dinner on Friday?",
+      "unread": true
+    }
+  },
+  "elements": {
+    "count": {
+      "type": "Text",
+      "props": {
+        "text": {
+          "$state": "/thread/count"
+        },
+        "muted": true
+      }
+    },
+    "header": {
+      "type": "Header",
+      "props": {
+        "place": "Deep",
+        "trail": [
+          "Mail",
+          "Inbox"
+        ],
+        "title": {
+          "$state": "/thread/subject"
+        }
+      }
+    },
+    "mail": {
+      "type": "Mail",
+      "props": {
+        "sender": {
+          "$item": "/sender"
+        },
+        "address": {
+          "$item": "/address"
+        },
+        "recipients": {
+          "$item": "/recipients"
+        },
+        "time": {
+          "$item": "/time"
+        },
+        "body": {
+          "$item": "/body"
+        },
+        "own": false
+      }
+    },
+    "mails": {
+      "type": "List",
+      "props": {
+        "items": {
+          "$state": "/thread/messages"
+        },
+        "template": "mail"
+      }
+    },
+    "mark_read": {
+      "type": "Button",
+      "props": {
+        "kind": "Quiet",
+        "label": "Mark as read",
+        "disabled": false
+      },
+      "on": {
+        "press": {
+          "action": "mail.mark_read",
+          "params": {
+            "read": true,
+            "thread": 1
+          },
+          "optimistic": [
+            {
+              "op": "replace",
+              "path": "/thread/unread",
+              "value": false
+            },
+            {
+              "op": "replace",
+              "path": "/thread/read",
+              "value": true
+            }
+          ]
+        }
+      },
+      "visible": {
+        "$state": "/thread/unread"
+      }
+    },
+    "mark_unread": {
+      "type": "Button",
+      "props": {
+        "kind": "Quiet",
+        "label": "Mark as unread",
+        "disabled": false
+      },
+      "on": {
+        "press": {
+          "action": "mail.mark_read",
+          "params": {
+            "read": false,
+            "thread": 1
+          },
+          "optimistic": [
+            {
+              "op": "replace",
+              "path": "/thread/unread",
+              "value": true
+            },
+            {
+              "op": "replace",
+              "path": "/thread/read",
+              "value": false
+            }
+          ]
+        }
+      },
+      "visible": {
+        "$state": "/thread/read"
+      }
+    },
+    "page": {
+      "type": "Screen",
+      "props": {},
+      "children": [
+        "header",
+        "summary",
+        "mails"
+      ],
+      "on": {
+        "open": {
+          "action": "mail.mark_read",
+          "params": {
+            "read": true,
+            "thread": 1
+          },
+          "optimistic": [
+            {
+              "op": "replace",
+              "path": "/thread/unread",
+              "value": false
+            },
+            {
+              "op": "replace",
+              "path": "/thread/read",
+              "value": true
+            }
+          ]
+        }
+      }
+    },
+    "subject": {
+      "type": "Text",
+      "props": {
+        "text": {
+          "$state": "/thread/subject"
+        },
+        "muted": false
+      }
+    },
+    "summary": {
+      "type": "Row",
+      "props": {},
+      "children": [
+        "subject",
+        "count",
+        "mark_read",
+        "mark_unread"
+      ]
+    }
+  }
+}

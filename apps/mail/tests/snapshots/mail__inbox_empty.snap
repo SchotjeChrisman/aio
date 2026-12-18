@@ -1,0 +1,40 @@
+---
+source: apps/mail/tests/mail.rs
+expression: "open(&mut kit, INBOX).await"
+---
+{
+  "screen": "mail/inbox",
+  "version": 0,
+  "catalog": 1,
+  "root": "page",
+  "state": {
+    "threads": []
+  },
+  "elements": {
+    "empty": {
+      "type": "EmptyState",
+      "props": {
+        "title": "No mail",
+        "text": "New mail shows up here."
+      }
+    },
+    "header": {
+      "type": "Header",
+      "props": {
+        "place": "App",
+        "trail": [
+          "Mail"
+        ],
+        "title": "Inbox"
+      }
+    },
+    "page": {
+      "type": "Screen",
+      "props": {},
+      "children": [
+        "header",
+        "empty"
+      ]
+    }
+  }
+}
