@@ -743,6 +743,13 @@ too ("The public repo").
   replaces one pre-release tagged `dev`. The APK is signed with one kept key that lives only
   in the repo's Actions secrets ("One kept key"). Release builds carry no server: the first
   start asks for the runner's address and certificate fingerprint ("Typed on first start").
+- The user's first look at milestone 1 on the Mac (2026-12-18): "UI still needs some work".
+  Fixed to the approved desktop Opened mail screen ("Match the design"): the inbox list (300
+  wide) beside the reading pane, the desktop header (trail only), the thread head (subject
+  16 bold, the mail count muted, icon tools), the reading pane's padding, the mail body's
+  HTML, and the window title. The composer and the agent panel wait for milestones 2 and 4.
+  Home stays a placeholder until its milestone ("Later"), drawn like the design's empty
+  state.
 - Milestone 2 is real mail, safely (the user, 2026-12-17: "Real mail, safely"): the unlock
   service, the encrypted volume and pairing, then the real Proton connector through Bridge,
   with sending and the outbox. At the end the user reads and sends their own mail in AIO on the
