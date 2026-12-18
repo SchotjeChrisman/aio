@@ -1,0 +1,3374 @@
+{
+  "$defs": {
+    "ActionCall": {
+      "description": "What an event runs: a declared action and its params, which may hold `$state` and\n`$item` pointers.",
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "optimistic": {
+          "description": "RFC 6902 operations on the screen's state that the client applies at once and keeps\nuntil the result; a refused or failed result rolls them back (SPEC 7.4).",
+          "items": true,
+          "type": "array"
+        },
+        "params": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "ActionCall",
+      "type": "object"
+    },
+    "ActionMessage": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "base": {
+          "description": "The version of the item the action acts on, for the clash rules.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "UUIDv7, made by the client; the runner applies each id once (Rule 5).",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "type": "object"
+        },
+        "screen": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "screen",
+        "action"
+      ],
+      "title": "ActionMessage",
+      "type": "object"
+    },
+    "ActionStatus": {
+      "oneOf": [
+        {
+          "enum": [
+            "done",
+            "refused",
+            "failed"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "unknown",
+          "description": "Not known whether the outside service applied it (SPEC 7.2).",
+          "type": "string"
+        }
+      ],
+      "title": "ActionStatus"
+    },
+    "AgentErrorKind": {
+      "enum": [
+        "Offline",
+        "Provider",
+        "Refused"
+      ],
+      "title": "AgentErrorKind",
+      "type": "string"
+    },
+    "AgentErrorProps": {
+      "description": "`retry_label` (\"Try again\") sends `retry`.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/AgentErrorKind"
+        },
+        "retryLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "title": "AgentErrorProps",
+      "type": "object"
+    },
+    "AgentForm": {
+      "enum": [
+        "Phone",
+        "Desktop"
+      ],
+      "title": "AgentForm",
+      "type": "string"
+    },
+    "AgentHeaderProps": {
+      "description": "Title and the new-conversation button, which sends `restart`; on the phone also a close\nbutton, which sends `close`.",
+      "properties": {
+        "form": {
+          "$ref": "#/$defs/AgentForm"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "form",
+        "title"
+      ],
+      "title": "AgentHeaderProps",
+      "type": "object"
+    },
+    "AgentPanelProps": {
+      "description": "The agent beside a desktop screen; the conversation is its children.",
+      "title": "AgentPanelProps",
+      "type": "object"
+    },
+    "AgentScreenProps": {
+      "description": "A screen the agent drew, framed as the agent's; its content is its children and\n`open_label` (\"Open in Calendar\") sends `open`.",
+      "properties": {
+        "openLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "AgentScreenProps",
+      "type": "object"
+    },
+    "AgentSheetProps": {
+      "description": "The agent over a phone screen; the conversation is its children.",
+      "title": "AgentSheetProps",
+      "type": "object"
+    },
+    "AgentStepProps": {
+      "properties": {
+        "done": {
+          "default": false,
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "AgentStepProps",
+      "type": "object"
+    },
+    "AnswerActionsProps": {
+      "description": "Copy and ask again, sending `copy` and `retry`.",
+      "title": "AnswerActionsProps",
+      "type": "object"
+    },
+    "AnswerCitedProps": {
+      "description": "An answer citing its sources as `[n]`; `streaming` shows the caret while it grows.",
+      "properties": {
+        "streaming": {
+          "default": false,
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "AnswerCitedProps",
+      "type": "object"
+    },
+    "AnswerProps": {
+      "description": "Plain text, never markdown; its link chips are its children.",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "AnswerProps",
+      "type": "object"
+    },
+    "AppEntry": {
+      "properties": {
+        "badge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Badge"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "glyph": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "start": {
+          "description": "The screen opened when the user opens the app.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "glyph",
+        "start"
+      ],
+      "title": "AppEntry",
+      "type": "object"
+    },
+    "AppIconProps": {
+      "description": "An app's glyph on its tile. `app` names a glyph of the client's set; a name the set\nlacks draws a plain tile.",
+      "properties": {
+        "app": {
+          "type": "string"
+        },
+        "badge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Badge"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "size": {
+          "$ref": "#/$defs/AppIconSize"
+        }
+      },
+      "required": [
+        "app",
+        "size"
+      ],
+      "title": "AppIconProps",
+      "type": "object"
+    },
+    "AppIconSize": {
+      "enum": [
+        "Small",
+        "Large"
+      ],
+      "title": "AppIconSize",
+      "type": "string"
+    },
+    "AppTileProps": {
+      "description": "It sends `press`.",
+      "properties": {
+        "app": {
+          "type": "string"
+        },
+        "badge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Badge"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "label"
+      ],
+      "title": "AppTileProps",
+      "type": "object"
+    },
+    "AppsMessage": {
+      "properties": {
+        "apps": {
+          "items": {
+            "$ref": "#/$defs/AppEntry"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "apps"
+      ],
+      "title": "AppsMessage",
+      "type": "object"
+    },
+    "AskButtonProps": {
+      "title": "AskButtonProps",
+      "type": "object"
+    },
+    "AskFieldProps": {
+      "description": "The agent's field, with the gradient ring; `busy` while the agent answers, when its\nstop button sends `stop`.",
+      "properties": {
+        "busy": {
+          "default": false,
+          "type": "boolean"
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "placeholder",
+        "value"
+      ],
+      "title": "AskFieldProps",
+      "type": "object"
+    },
+    "AttachmentProps": {
+      "description": "`size` is already written out (\"240 KB\"); pressing it sends `open`.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "size": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "size"
+      ],
+      "title": "AttachmentProps",
+      "type": "object"
+    },
+    "AvatarProps": {
+      "description": "A person's initials in a circle; the client takes the initials from the name.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "size": {
+          "$ref": "#/$defs/AvatarSize"
+        }
+      },
+      "required": [
+        "name",
+        "size"
+      ],
+      "title": "AvatarProps",
+      "type": "object"
+    },
+    "AvatarSize": {
+      "enum": [
+        "Small",
+        "Medium",
+        "Large"
+      ],
+      "title": "AvatarSize",
+      "type": "string"
+    },
+    "Badge": {
+      "description": "The mark on an app or row that something waits: new items, or something due.",
+      "enum": [
+        "New",
+        "Due"
+      ],
+      "title": "Badge",
+      "type": "string"
+    },
+    "BreadcrumbsProps": {
+      "description": "Places from the app down to the current one; each but the last sends `open` with\nits index.",
+      "properties": {
+        "trail": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "trail"
+      ],
+      "title": "BreadcrumbsProps",
+      "type": "object"
+    },
+    "ButtonKind": {
+      "enum": [
+        "Primary",
+        "Destructive",
+        "Secondary",
+        "Quiet"
+      ],
+      "title": "ButtonKind",
+      "type": "string"
+    },
+    "ButtonProps": {
+      "description": "`icon` names a Lucide icon.",
+      "properties": {
+        "disabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "icon": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/ButtonKind"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "label"
+      ],
+      "title": "ButtonProps",
+      "type": "object"
+    },
+    "CardProps": {
+      "description": "A titled card; its rows are its children.",
+      "properties": {
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "CardProps",
+      "type": "object"
+    },
+    "ChatMessageProps": {
+      "description": "`status` shows on the user's own messages only; a failed one sends `retry`.",
+      "properties": {
+        "mine": {
+          "default": false,
+          "type": "boolean"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "time": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "time"
+      ],
+      "title": "ChatMessageProps",
+      "type": "object"
+    },
+    "CheckboxProps": {
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "CheckboxProps",
+      "type": "object"
+    },
+    "ChoiceReplyProps": {
+      "description": "Picking a person writes the name to `value` and sends `change`.",
+      "properties": {
+        "choices": {
+          "items": {
+            "$ref": "#/$defs/Person"
+          },
+          "type": "array"
+        },
+        "question": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "question",
+        "choices",
+        "value"
+      ],
+      "title": "ChoiceReplyProps",
+      "type": "object"
+    },
+    "CloseMessage": {
+      "properties": {
+        "screen": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "screen"
+      ],
+      "title": "CloseMessage",
+      "type": "object"
+    },
+    "ColumnProps": {
+      "properties": {
+        "gap": {
+          "description": "Space between children, a step of the spacing scale; none when absent.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "title": "ColumnProps",
+      "type": "object"
+    },
+    "ComposerProps": {
+      "description": "It sends `submit`, and from its tools `replyAll`, `forward` and `attach`.",
+      "properties": {
+        "placeholder": {
+          "type": "string"
+        },
+        "sendLabel": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "placeholder",
+        "value",
+        "sendLabel"
+      ],
+      "title": "ComposerProps",
+      "type": "object"
+    },
+    "ConfirmCardProps": {
+      "description": "A change the agent prepared, drawn by the runner from the stored params. Waiting, it\nsends `cancel` or `confirm`; done, it shows `result` (\"Sent at 10:21\").",
+      "properties": {
+        "confirmIcon": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confirmLabel": {
+          "type": "string"
+        },
+        "destructive": {
+          "default": false,
+          "type": "boolean"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/LabelledValue"
+          },
+          "type": "array"
+        },
+        "result": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ConfirmState"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "fields",
+        "confirmLabel",
+        "state"
+      ],
+      "title": "ConfirmCardProps",
+      "type": "object"
+    },
+    "ConfirmState": {
+      "enum": [
+        "Waiting",
+        "Done",
+        "Cancelled"
+      ],
+      "title": "ConfirmState",
+      "type": "string"
+    },
+    "ContextChipProps": {
+      "description": "What the agent was asked about; its cross sends `remove`.",
+      "properties": {
+        "app": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "label"
+      ],
+      "title": "ContextChipProps",
+      "type": "object"
+    },
+    "DateTimeFieldProps": {
+      "description": "`value` is an ISO 8601 date (`2026-12-18`) or time (`20:00`); the client writes it\nout in the user's language. Pressing it sends `press`, for the screen to offer a picker.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/DateTimeKind"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "value"
+      ],
+      "title": "DateTimeFieldProps",
+      "type": "object"
+    },
+    "DateTimeKind": {
+      "enum": [
+        "Date",
+        "Time"
+      ],
+      "title": "DateTimeKind",
+      "type": "string"
+    },
+    "DaySeparatorProps": {
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "DaySeparatorProps",
+      "type": "object"
+    },
+    "DetailsProps": {
+      "properties": {
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/LabelledValue"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "rows"
+      ],
+      "title": "DetailsProps",
+      "type": "object"
+    },
+    "DialogForm": {
+      "enum": [
+        "Sheet",
+        "Centred"
+      ],
+      "title": "DialogForm",
+      "type": "string"
+    },
+    "DialogProps": {
+      "description": "Its buttons are its children.",
+      "properties": {
+        "form": {
+          "$ref": "#/$defs/DialogForm"
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "form",
+        "title",
+        "text"
+      ],
+      "title": "DialogProps",
+      "type": "object"
+    },
+    "DividerProps": {
+      "title": "DividerProps",
+      "type": "object"
+    },
+    "DrawerEdgeProps": {
+      "title": "DrawerEdgeProps",
+      "type": "object"
+    },
+    "DrawerRowProps": {
+      "description": "It sends `press`.",
+      "properties": {
+        "app": {
+          "type": "string"
+        },
+        "badge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Badge"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "label"
+      ],
+      "title": "DrawerRowProps",
+      "type": "object"
+    },
+    "Element": {
+      "oneOf": [
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/ScreenProps"
+            },
+            "type": {
+              "const": "Screen",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/ColumnProps"
+            },
+            "type": {
+              "const": "Column",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/RowProps"
+            },
+            "type": {
+              "const": "Row",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/ListProps"
+            },
+            "type": {
+              "const": "List",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/EmbedProps"
+            },
+            "type": {
+              "const": "Embed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/TextProps"
+            },
+            "type": {
+              "const": "Text",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AppIconProps"
+            },
+            "type": {
+              "const": "AppIcon",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/StateDotProps"
+            },
+            "type": {
+              "const": "StateDot",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AvatarProps"
+            },
+            "type": {
+              "const": "Avatar",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/DividerProps"
+            },
+            "type": {
+              "const": "Divider",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/ButtonProps"
+            },
+            "type": {
+              "const": "Button",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/IconButtonProps"
+            },
+            "type": {
+              "const": "IconButton",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/TextActionProps"
+            },
+            "type": {
+              "const": "TextAction",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/LinkChipProps"
+            },
+            "type": {
+              "const": "LinkChip",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AskButtonProps"
+            },
+            "type": {
+              "const": "AskButton",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AskFieldProps"
+            },
+            "type": {
+              "const": "AskField",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/SearchFieldProps"
+            },
+            "type": {
+              "const": "SearchField",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/TextFieldProps"
+            },
+            "type": {
+              "const": "TextField",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/RecipientsFieldProps"
+            },
+            "type": {
+              "const": "RecipientsField",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/ComposerProps"
+            },
+            "type": {
+              "const": "Composer",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/CheckboxProps"
+            },
+            "type": {
+              "const": "Checkbox",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/RadioProps"
+            },
+            "type": {
+              "const": "Radio",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/SwitchProps"
+            },
+            "type": {
+              "const": "Switch",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/SelectProps"
+            },
+            "type": {
+              "const": "Select",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/SegmentedControlProps"
+            },
+            "type": {
+              "const": "SegmentedControl",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/SliderProps"
+            },
+            "type": {
+              "const": "Slider",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/DateTimeFieldProps"
+            },
+            "type": {
+              "const": "DateTimeField",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/MonthProps"
+            },
+            "type": {
+              "const": "Month",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/HeaderProps"
+            },
+            "type": {
+              "const": "Header",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/BreadcrumbsProps"
+            },
+            "type": {
+              "const": "Breadcrumbs",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/SidebarRowProps"
+            },
+            "type": {
+              "const": "SidebarRow",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/DrawerRowProps"
+            },
+            "type": {
+              "const": "DrawerRow",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/DrawerEdgeProps"
+            },
+            "type": {
+              "const": "DrawerEdge",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/SectionHeadingProps"
+            },
+            "type": {
+              "const": "SectionHeading",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/GreetingProps"
+            },
+            "type": {
+              "const": "Greeting",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/TabsProps"
+            },
+            "type": {
+              "const": "Tabs",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/WidgetProps"
+            },
+            "type": {
+              "const": "Widget",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AppTileProps"
+            },
+            "type": {
+              "const": "AppTile",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/MailRowProps"
+            },
+            "type": {
+              "const": "MailRow",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/ListRowProps"
+            },
+            "type": {
+              "const": "ListRow",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/OptionRowProps"
+            },
+            "type": {
+              "const": "OptionRow",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/MailProps"
+            },
+            "type": {
+              "const": "Mail",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AttachmentProps"
+            },
+            "type": {
+              "const": "Attachment",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/QuotedTextProps"
+            },
+            "type": {
+              "const": "QuotedText",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/CardProps"
+            },
+            "type": {
+              "const": "Card",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/EventRowProps"
+            },
+            "type": {
+              "const": "EventRow",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/MetricProps"
+            },
+            "type": {
+              "const": "Metric",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/DetailsProps"
+            },
+            "type": {
+              "const": "Details",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/TableProps"
+            },
+            "type": {
+              "const": "Table",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/ChatMessageProps"
+            },
+            "type": {
+              "const": "ChatMessage",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/DaySeparatorProps"
+            },
+            "type": {
+              "const": "DaySeparator",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/ImageProps"
+            },
+            "type": {
+              "const": "Image",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/EmptyStateProps"
+            },
+            "type": {
+              "const": "EmptyState",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/LoadingRowsProps"
+            },
+            "type": {
+              "const": "LoadingRows",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/NoticeProps"
+            },
+            "type": {
+              "const": "Notice",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/OutboxStatusProps"
+            },
+            "type": {
+              "const": "OutboxStatus",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/ToastProps"
+            },
+            "type": {
+              "const": "Toast",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/ProgressProps"
+            },
+            "type": {
+              "const": "Progress",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/MenuProps"
+            },
+            "type": {
+              "const": "Menu",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/TooltipProps"
+            },
+            "type": {
+              "const": "Tooltip",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/DialogProps"
+            },
+            "type": {
+              "const": "Dialog",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/PromptProps"
+            },
+            "type": {
+              "const": "Prompt",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AnswerProps"
+            },
+            "type": {
+              "const": "Answer",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AnswerCitedProps"
+            },
+            "type": {
+              "const": "AnswerCited",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AgentStepProps"
+            },
+            "type": {
+              "const": "AgentStep",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/ConfirmCardProps"
+            },
+            "type": {
+              "const": "ConfirmCard",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AgentHeaderProps"
+            },
+            "type": {
+              "const": "AgentHeader",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/ContextChipProps"
+            },
+            "type": {
+              "const": "ContextChip",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/SuggestionsProps"
+            },
+            "type": {
+              "const": "Suggestions",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/ThinkingProps"
+            },
+            "type": {
+              "const": "Thinking",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/StepsProps"
+            },
+            "type": {
+              "const": "Steps",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/SourcesProps"
+            },
+            "type": {
+              "const": "Sources",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/ChoiceReplyProps"
+            },
+            "type": {
+              "const": "ChoiceReply",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AgentScreenProps"
+            },
+            "type": {
+              "const": "AgentScreen",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AgentErrorProps"
+            },
+            "type": {
+              "const": "AgentError",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AnswerActionsProps"
+            },
+            "type": {
+              "const": "AnswerActions",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AgentSheetProps"
+            },
+            "type": {
+              "const": "AgentSheet",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "props": {
+              "$ref": "#/$defs/AgentPanelProps"
+            },
+            "type": {
+              "const": "AgentPanel",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "props"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "children": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "on": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ActionCall"
+          },
+          "type": "object"
+        },
+        "visible": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "title": "Element",
+      "type": "object"
+    },
+    "EmbedProps": {
+      "description": "Places another screen inside this one; the client opens it as its own screen.",
+      "properties": {
+        "screen": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "screen"
+      ],
+      "title": "EmbedProps",
+      "type": "object"
+    },
+    "EmptyStateProps": {
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "text"
+      ],
+      "title": "EmptyStateProps",
+      "type": "object"
+    },
+    "EventRowProps": {
+      "properties": {
+        "free": {
+          "default": false,
+          "type": "boolean"
+        },
+        "place": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "time": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "time",
+        "title"
+      ],
+      "title": "EventRowProps",
+      "type": "object"
+    },
+    "GreetingProps": {
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "greeting": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "greeting",
+        "date"
+      ],
+      "title": "GreetingProps",
+      "type": "object"
+    },
+    "HeaderPlace": {
+      "enum": [
+        "Home",
+        "App",
+        "Deep",
+        "Desktop"
+      ],
+      "title": "HeaderPlace",
+      "type": "string"
+    },
+    "HeaderProps": {
+      "description": "The screen's top bar: home button (phone), the trail of places before this one, the\ntitle, an optional note (\"3 unread\") and the Ask button on app screens of the phone.\nIt sends `home`, `open` with the index of a place in the trail, and `ask`.",
+      "properties": {
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "place": {
+          "$ref": "#/$defs/HeaderPlace"
+        },
+        "title": {
+          "type": "string"
+        },
+        "trail": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "place",
+        "title"
+      ],
+      "title": "HeaderProps",
+      "type": "object"
+    },
+    "HelloMessage": {
+      "properties": {
+        "catalog": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "client_version": {
+          "type": "string"
+        },
+        "protocol": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "saved": {
+          "default": [],
+          "description": "Screens the client has saved, with their versions.",
+          "items": {
+            "$ref": "#/$defs/SavedScreen"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "client_version",
+        "protocol",
+        "catalog"
+      ],
+      "title": "HelloMessage",
+      "type": "object"
+    },
+    "IconButtonKind": {
+      "enum": [
+        "Outlined",
+        "Plain"
+      ],
+      "title": "IconButtonKind",
+      "type": "string"
+    },
+    "IconButtonProps": {
+      "description": "`label` is what a screen reader says and the tooltip shows.",
+      "properties": {
+        "disabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/IconButtonKind"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "icon",
+        "label"
+      ],
+      "title": "IconButtonProps",
+      "type": "object"
+    },
+    "ImageProps": {
+      "description": "`file` is a file id the client fetches through the runner; never a URL.",
+      "properties": {
+        "caption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "description"
+      ],
+      "title": "ImageProps",
+      "type": "object"
+    },
+    "LabelledValue": {
+      "description": "A label and its value, as in contact details or a confirm card's fields.",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "LabelledValue",
+      "type": "object"
+    },
+    "LinkChipProps": {
+      "description": "One of the agent's links to a normal screen.",
+      "properties": {
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "title": "LinkChipProps",
+      "type": "object"
+    },
+    "ListProps": {
+      "description": "Repeats the element named `template` once per item; inside it, `$item` points into\nthat item.",
+      "properties": {
+        "items": {
+          "items": true,
+          "type": "array"
+        },
+        "template": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "items",
+        "template"
+      ],
+      "title": "ListProps",
+      "type": "object"
+    },
+    "ListRowProps": {
+      "description": "Leads with the avatar of `person` if given, else with the glyph of `app` if given. It\nsends `press`.",
+      "properties": {
+        "app": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "person": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subtitle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "ListRowProps",
+      "type": "object"
+    },
+    "LoadingRowsProps": {
+      "title": "LoadingRowsProps",
+      "type": "object"
+    },
+    "MailProps": {
+      "description": "One mail of a thread. `body` is sanitised HTML; remote images stay blocked until\nthe user taps \"Load images\" on that mail. Its attachments are its children.",
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "own": {
+          "default": false,
+          "type": "boolean"
+        },
+        "recipients": {
+          "type": "string"
+        },
+        "sender": {
+          "type": "string"
+        },
+        "time": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sender",
+        "address",
+        "recipients",
+        "time",
+        "body"
+      ],
+      "title": "MailProps",
+      "type": "object"
+    },
+    "MailRowProps": {
+      "description": "`selected` marks the thread open beside the list on the desktop.",
+      "properties": {
+        "selected": {
+          "default": false,
+          "type": "boolean"
+        },
+        "sender": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "time": {
+          "type": "string"
+        },
+        "unread": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sender",
+        "subject",
+        "time",
+        "unread"
+      ],
+      "title": "MailRowProps",
+      "type": "object"
+    },
+    "MenuItem": {
+      "properties": {
+        "destructive": {
+          "default": false,
+          "type": "boolean"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "icon"
+      ],
+      "title": "MenuItem",
+      "type": "object"
+    },
+    "MenuProps": {
+      "description": "Picking an item writes its label to `value` and sends `change`.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/MenuItem"
+          },
+          "type": "array"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "items",
+        "value"
+      ],
+      "title": "MenuProps",
+      "type": "object"
+    },
+    "MessageStatus": {
+      "enum": [
+        "Sent",
+        "Read",
+        "Waiting",
+        "Failed"
+      ],
+      "title": "MessageStatus",
+      "type": "string"
+    },
+    "MetricProps": {
+      "description": "\"Open tasks: 7 of 12, 2 due this week\"; `due` marks the detail as due.",
+      "properties": {
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "due": {
+          "default": false,
+          "type": "boolean"
+        },
+        "label": {
+          "type": "string"
+        },
+        "of": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "MetricProps",
+      "type": "object"
+    },
+    "MonthProps": {
+      "description": "A month's grid. `month` is `2026-12`; `value` is the chosen ISO date and `today` the\ndate edged as today. Its arrows send `previous` and `next`.",
+      "properties": {
+        "month": {
+          "type": "string"
+        },
+        "today": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "month",
+        "value"
+      ],
+      "title": "MonthProps",
+      "type": "object"
+    },
+    "NoticeProps": {
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/NoticeTone"
+        }
+      },
+      "required": [
+        "tone",
+        "title",
+        "text"
+      ],
+      "title": "NoticeProps",
+      "type": "object"
+    },
+    "NoticeTone": {
+      "enum": [
+        "Info",
+        "Offline",
+        "Warning",
+        "Error"
+      ],
+      "title": "NoticeTone",
+      "type": "string"
+    },
+    "OpenMessage": {
+      "properties": {
+        "screen": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "screen"
+      ],
+      "title": "OpenMessage",
+      "type": "object"
+    },
+    "OptionRowAction": {
+      "enum": [
+        "Remove",
+        "Add"
+      ],
+      "title": "OptionRowAction",
+      "type": "string"
+    },
+    "OptionRowProps": {
+      "description": "A choice to add or remove, such as a widget in \"Edit widgets\"; the action sends\n`press`.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/OptionRowAction"
+        },
+        "actionLabel": {
+          "type": "string"
+        },
+        "app": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "title",
+        "subtitle",
+        "action",
+        "actionLabel"
+      ],
+      "title": "OptionRowProps",
+      "type": "object"
+    },
+    "OutboxStatusProps": {
+      "description": "Failed, it sends `retry`.",
+      "properties": {
+        "failed": {
+          "default": false,
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "OutboxStatusProps",
+      "type": "object"
+    },
+    "PatchMessage": {
+      "properties": {
+        "from": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "operations": {
+          "description": "RFC 6902 operations on the document.",
+          "items": true,
+          "type": "array"
+        },
+        "screen": {
+          "type": "string"
+        },
+        "to": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "screen",
+        "from",
+        "to",
+        "operations"
+      ],
+      "title": "PatchMessage",
+      "type": "object"
+    },
+    "Person": {
+      "description": "Someone shown by name, with an address when there is one.",
+      "properties": {
+        "address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Person",
+      "type": "object"
+    },
+    "ProgressProps": {
+      "description": "A spinner with a label, or with `fraction` (0 to 1) a bar under the label and its\n`detail` (\"150 of 240 KB\").",
+      "properties": {
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fraction": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "title": "ProgressProps",
+      "type": "object"
+    },
+    "PromptProps": {
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "PromptProps",
+      "type": "object"
+    },
+    "QuotedTextProps": {
+      "description": "Collapsed behind `show_label` (\"Show quoted text\") until opened, then behind\n`hide_label`.",
+      "properties": {
+        "hideLabel": {
+          "type": "string"
+        },
+        "showLabel": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "showLabel",
+        "hideLabel",
+        "text"
+      ],
+      "title": "QuotedTextProps",
+      "type": "object"
+    },
+    "RadioProps": {
+      "description": "One choice of a group: the group's radios bind `value` to the same state path, and\nthis one is on when that value equals `option`.",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "option": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "option",
+        "value"
+      ],
+      "title": "RadioProps",
+      "type": "object"
+    },
+    "RecipientsFieldProps": {
+      "description": "Chosen people as chips, then what is being typed, with `suggestions` for it below.\nPicking a suggestion adds it to `recipients` (bound with `$bindState`) and sends\n`change`.",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "recipients": {
+          "items": {
+            "$ref": "#/$defs/Person"
+          },
+          "type": "array"
+        },
+        "suggestions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Person"
+          },
+          "type": "array"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "recipients",
+        "value"
+      ],
+      "title": "RecipientsFieldProps",
+      "type": "object"
+    },
+    "ResultMessage": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/ActionStatus"
+        }
+      },
+      "required": [
+        "id",
+        "status"
+      ],
+      "title": "ResultMessage",
+      "type": "object"
+    },
+    "RowProps": {
+      "properties": {
+        "gap": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "title": "RowProps",
+      "type": "object"
+    },
+    "SavedScreen": {
+      "properties": {
+        "screen": {
+          "type": "string"
+        },
+        "version": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "screen",
+        "version"
+      ],
+      "title": "SavedScreen",
+      "type": "object"
+    },
+    "ScreenDocument": {
+      "properties": {
+        "catalog": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "elements": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Element"
+          },
+          "type": "object"
+        },
+        "root": {
+          "type": "string"
+        },
+        "screen": {
+          "type": "string"
+        },
+        "state": true,
+        "version": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "screen",
+        "version",
+        "catalog",
+        "root",
+        "state",
+        "elements"
+      ],
+      "title": "ScreenDocument",
+      "type": "object"
+    },
+    "ScreenMessage": {
+      "properties": {
+        "document": {
+          "description": "The client resolves pointers before it reads props, so it takes the document as\nplain JSON."
+        }
+      },
+      "required": [
+        "document"
+      ],
+      "title": "ScreenMessage",
+      "type": "object"
+    },
+    "ScreenProps": {
+      "description": "The page every screen's root is; its children stack from the top.",
+      "title": "ScreenProps",
+      "type": "object"
+    },
+    "SearchFieldProps": {
+      "properties": {
+        "placeholder": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "placeholder",
+        "value"
+      ],
+      "title": "SearchFieldProps",
+      "type": "object"
+    },
+    "SectionHeadingProps": {
+      "description": "`action` labels a text action at the end (\"Edit\"), which sends `press`.",
+      "properties": {
+        "action": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "SectionHeadingProps",
+      "type": "object"
+    },
+    "SegmentedControlProps": {
+      "properties": {
+        "options": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "options",
+        "value"
+      ],
+      "title": "SegmentedControlProps",
+      "type": "object"
+    },
+    "SelectProps": {
+      "properties": {
+        "options": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "options",
+        "value"
+      ],
+      "title": "SelectProps",
+      "type": "object"
+    },
+    "SidebarRowProps": {
+      "description": "A row of the desktop sidebar; `app` absent draws the Home row. It sends `press`.",
+      "properties": {
+        "app": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "badge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Badge"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "open": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "title": "SidebarRowProps",
+      "type": "object"
+    },
+    "SliderProps": {
+      "description": "Shows its value as a whole percentage of the range.",
+      "properties": {
+        "max": {
+          "format": "double",
+          "type": "number"
+        },
+        "min": {
+          "format": "double",
+          "type": "number"
+        },
+        "value": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value",
+        "min",
+        "max"
+      ],
+      "title": "SliderProps",
+      "type": "object"
+    },
+    "Source": {
+      "description": "`screen` is AIO's own screen the source opens.",
+      "properties": {
+        "app": {
+          "type": "string"
+        },
+        "screen": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "title",
+        "screen"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "SourcesProps": {
+      "description": "Numbered as the answer cites them, folded under `label` (\"3 sources\").",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "sources"
+      ],
+      "title": "SourcesProps",
+      "type": "object"
+    },
+    "StateDotProps": {
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/Badge"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "StateDotProps",
+      "type": "object"
+    },
+    "StepsProps": {
+      "description": "The agent's steps folded under one summary line; the steps are its children.",
+      "properties": {
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "title": "StepsProps",
+      "type": "object"
+    },
+    "SuggestionsProps": {
+      "description": "Picking one writes it to `value` and sends `change`.",
+      "properties": {
+        "intro": {
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "intro",
+        "items",
+        "value"
+      ],
+      "title": "SuggestionsProps",
+      "type": "object"
+    },
+    "SwitchProps": {
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "SwitchProps",
+      "type": "object"
+    },
+    "TableProps": {
+      "properties": {
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "rows": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "columns",
+        "rows"
+      ],
+      "title": "TableProps",
+      "type": "object"
+    },
+    "TabsProps": {
+      "properties": {
+        "tabs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tabs",
+        "value"
+      ],
+      "title": "TabsProps",
+      "type": "object"
+    },
+    "TextActionProps": {
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/TextActionTone"
+        }
+      },
+      "required": [
+        "label",
+        "tone"
+      ],
+      "title": "TextActionProps",
+      "type": "object"
+    },
+    "TextActionTone": {
+      "enum": [
+        "Muted",
+        "Accent"
+      ],
+      "title": "TextActionTone",
+      "type": "string"
+    },
+    "TextFieldProps": {
+      "description": "`help` shows under the field; `error` takes its place when present.",
+      "properties": {
+        "disabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "help": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "placeholder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "TextFieldProps",
+      "type": "object"
+    },
+    "TextProps": {
+      "properties": {
+        "muted": {
+          "default": false,
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "TextProps",
+      "type": "object"
+    },
+    "ThinkingProps": {
+      "title": "ThinkingProps",
+      "type": "object"
+    },
+    "ToastProps": {
+      "description": "`action` labels a text action (\"Undo\"), which sends `press`.",
+      "properties": {
+        "action": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "ToastProps",
+      "type": "object"
+    },
+    "TooltipProps": {
+      "properties": {
+        "shortcut": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "TooltipProps",
+      "type": "object"
+    },
+    "WelcomeMessage": {
+      "properties": {
+        "protocol": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "refused": {
+          "default": false,
+          "description": "The protocol major differs: the client draws its own \"Update AIO\" screen.",
+          "type": "boolean"
+        },
+        "runner_version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "runner_version",
+        "protocol"
+      ],
+      "title": "WelcomeMessage",
+      "type": "object"
+    },
+    "WidgetProps": {
+      "description": "A Home widget's face: app, a big value with its unit, and a line under it. It sends\n`press`.",
+      "properties": {
+        "app": {
+          "type": "string"
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "title",
+        "value",
+        "unit"
+      ],
+      "title": "WidgetProps",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Everything the client reads or writes, gathered under one root so every type lands in\n`$defs` once. Only the schema uses it.",
+  "properties": {
+    "action": {
+      "$ref": "#/$defs/ActionMessage"
+    },
+    "apps": {
+      "$ref": "#/$defs/AppsMessage"
+    },
+    "close": {
+      "$ref": "#/$defs/CloseMessage"
+    },
+    "hello": {
+      "$ref": "#/$defs/HelloMessage"
+    },
+    "open": {
+      "$ref": "#/$defs/OpenMessage"
+    },
+    "patch": {
+      "$ref": "#/$defs/PatchMessage"
+    },
+    "result": {
+      "$ref": "#/$defs/ResultMessage"
+    },
+    "screen": {
+      "$ref": "#/$defs/ScreenDocument"
+    },
+    "screen_message": {
+      "$ref": "#/$defs/ScreenMessage"
+    },
+    "welcome": {
+      "$ref": "#/$defs/WelcomeMessage"
+    }
+  },
+  "required": [
+    "screen",
+    "hello",
+    "open",
+    "close",
+    "action",
+    "welcome",
+    "apps",
+    "screen_message",
+    "patch",
+    "result"
+  ],
+  "title": "ClientTypes",
+  "type": "object"
+}
