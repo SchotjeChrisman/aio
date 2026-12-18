@@ -1,0 +1,106 @@
+# Builds the client for Linux, Android and macOS on every push to main and publishes them
+# as one rolling pre-release, tagged `dev`, replaced by each build.
+name: Dev release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-release
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.47.1
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the Linux build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev
+      - name: Install Flutter
+        run: &install-flutter |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build
+        working-directory: client
+        run: |
+          flutter config --no-analytics
+          flutter build linux --release
+          tar -czf "$RUNNER_TEMP/aio-linux-x64.tar.gz" -C build/linux/x64/release/bundle .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: ${{ runner.temp }}/aio-linux-x64.tar.gz
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Flutter
+        run: *install-flutter
+      - name: Build
+        working-directory: client
+        env:
+          KEYSTORE_BASE64: ${{ secrets.AIO_ANDROID_KEYSTORE_BASE64 }}
+          AIO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.AIO_ANDROID_KEYSTORE_PASSWORD }}
+          AIO_ANDROID_KEY_ALIAS: aio
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export AIO_ANDROID_KEYSTORE="$RUNNER_TEMP/aio.p12"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$AIO_ANDROID_KEYSTORE"
+          flutter config --no-analytics
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/aio-android.apk"
+          rm "$AIO_ANDROID_KEYSTORE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android
+          path: ${{ runner.temp }}/aio-android.apk
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Flutter
+        run: *install-flutter
+      - name: Build
+        working-directory: client
+        run: |
+          flutter config --no-analytics
+          flutter build macos --release
+          ditto -c -k --keepParent build/macos/Build/Products/Release/aio_client.app "$RUNNER_TEMP/aio-macos.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos
+          path: ${{ runner.temp }}/aio-macos.zip
+
+  release:
+    needs: [linux, android, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: builds
+          merge-multiple: true
+      - name: Replace the dev release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view dev > /dev/null 2>&1; then
+            gh release delete dev --cleanup-tag --yes
+          fi
+          gh release create dev builds/* --prerelease --target "$GITHUB_SHA" \
+            --title "Development build" \
+            --notes "Built from $GITHUB_SHA. Replaced by every push to main."
