@@ -39,10 +39,22 @@ pub struct EmbedProps {
     pub screen: String,
 }
 
+/// Plain text. `size` is a screen's own title line (a thread's subject),
+/// body text, or a note beside it ("4 mails").
 #[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TextProps {
     pub text: Bound<String>,
     #[serde(default)]
     pub muted: bool,
+    #[serde(default)]
+    pub size: TextSize,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextSize {
+    Title,
+    #[default]
+    Body,
+    Note,
 }

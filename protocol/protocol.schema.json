@@ -3212,10 +3212,15 @@
       "type": "object"
     },
     "TextProps": {
+      "description": "Plain text. `size` is a screen's own title line (a thread's subject),\nbody text, or a note beside it (\"4 mails\").",
       "properties": {
         "muted": {
           "default": false,
           "type": "boolean"
+        },
+        "size": {
+          "$ref": "#/$defs/TextSize",
+          "default": "Body"
         },
         "text": {
           "type": "string"
@@ -3226,6 +3231,15 @@
       ],
       "title": "TextProps",
       "type": "object"
+    },
+    "TextSize": {
+      "enum": [
+        "Title",
+        "Body",
+        "Note"
+      ],
+      "title": "TextSize",
+      "type": "string"
     },
     "ThinkingProps": {
       "title": "ThinkingProps",

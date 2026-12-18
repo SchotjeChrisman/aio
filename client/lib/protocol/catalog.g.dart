@@ -1590,16 +1590,24 @@ class TextFieldProps {
   };
 }
 
+///Plain text. `size` is a screen's own title line (a thread's subject),
+///body text, or a note beside it ("4 mails").
 class TextProps {
   final bool? muted;
+  final TextSize? size;
   final String text;
 
-  TextProps({this.muted, required this.text});
+  TextProps({this.muted, this.size, required this.text});
 
-  factory TextProps.fromJson(Map<String, dynamic> json) => TextProps(muted: json["muted"], text: json["text"]);
+  factory TextProps.fromJson(Map<String, dynamic> json) =>
+      TextProps(muted: json["muted"], size: textSizeValues.map[json["size"]], text: json["text"]);
 
-  Map<String, dynamic> toJson() => {"muted": muted, "text": text};
+  Map<String, dynamic> toJson() => {"muted": muted, "size": textSizeValues.reverse[size], "text": text};
 }
+
+enum TextSize { BODY, NOTE, TITLE }
+
+final textSizeValues = EnumValues({"Body": TextSize.BODY, "Note": TextSize.NOTE, "Title": TextSize.TITLE});
 
 ///`action` labels a text action ("Undo"), which sends `press`.
 class ToastProps {

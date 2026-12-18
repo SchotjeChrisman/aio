@@ -36,7 +36,7 @@ fn counter_app() -> App {
             let value: i64 = connection
                 .query_row("SELECT value FROM counts WHERE name = ?1", [&name], |row| row.get(0))
                 .unwrap_or(0);
-            let text = element(Component::Text(TextProps { text: format!("{name}: {value}").into(), muted: false }));
+            let text = element(Component::Text(TextProps { text: format!("{name}: {value}").into(), muted: false, size: Default::default() }));
             Ok(document("text", json!({}), [("text".to_string(), text)].into()))
         })
         .action(add, add_counted)

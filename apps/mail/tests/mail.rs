@@ -462,7 +462,7 @@ async fn the_unread_screen_runs_mark_read_with_an_instant_result() {
     assert_eq!(on_open.action, MARK_READ);
     assert_eq!(on_open.params["read"], true);
     assert_eq!(on_open.optimistic.len(), 2);
-    assert!(matches!(thread.elements["mail"].component, Component::Mail(_)));
+    assert!(matches!(thread.elements["mail_0"].component, Component::Mail(_)));
 }
 
 #[tokio::test]

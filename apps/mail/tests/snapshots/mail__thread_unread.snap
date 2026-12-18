@@ -32,14 +32,37 @@ expression: "open(&mut kit, DINNER).await"
     }
   },
   "elements": {
+    "content": {
+      "type": "Column",
+      "props": {
+        "gap": 14
+      },
+      "children": [
+        "head",
+        "mails"
+      ]
+    },
     "count": {
       "type": "Text",
       "props": {
         "text": {
           "$state": "/thread/count"
         },
-        "muted": true
+        "muted": true,
+        "size": "Note"
       }
+    },
+    "head": {
+      "type": "Row",
+      "props": {
+        "gap": 6
+      },
+      "children": [
+        "subject",
+        "count",
+        "mark_read",
+        "mark_unread"
+      ]
     },
     "header": {
       "type": "Header",
@@ -54,40 +77,63 @@ expression: "open(&mut kit, DINNER).await"
         }
       }
     },
-    "mail": {
+    "mail_0": {
       "type": "Mail",
       "props": {
         "sender": {
-          "$item": "/sender"
+          "$state": "/thread/messages/0/sender"
         },
         "address": {
-          "$item": "/address"
+          "$state": "/thread/messages/0/address"
         },
         "recipients": {
-          "$item": "/recipients"
+          "$state": "/thread/messages/0/recipients"
         },
         "time": {
-          "$item": "/time"
+          "$state": "/thread/messages/0/time"
         },
         "body": {
-          "$item": "/body"
+          "$state": "/thread/messages/0/body"
+        },
+        "own": false
+      }
+    },
+    "mail_1": {
+      "type": "Mail",
+      "props": {
+        "sender": {
+          "$state": "/thread/messages/1/sender"
+        },
+        "address": {
+          "$state": "/thread/messages/1/address"
+        },
+        "recipients": {
+          "$state": "/thread/messages/1/recipients"
+        },
+        "time": {
+          "$state": "/thread/messages/1/time"
+        },
+        "body": {
+          "$state": "/thread/messages/1/body"
         },
         "own": false
       }
     },
     "mails": {
-      "type": "List",
+      "type": "Column",
       "props": {
-        "items": {
-          "$state": "/thread/messages"
-        },
-        "template": "mail"
-      }
+        "gap": 12
+      },
+      "children": [
+        "mail_0",
+        "mail_1"
+      ]
     },
     "mark_read": {
-      "type": "Button",
+      "type": "IconButton",
       "props": {
-        "kind": "Quiet",
+        "kind": "Plain",
+        "icon": "mark-read",
         "label": "Mark as read",
         "disabled": false
       },
@@ -117,9 +163,10 @@ expression: "open(&mut kit, DINNER).await"
       }
     },
     "mark_unread": {
-      "type": "Button",
+      "type": "IconButton",
       "props": {
-        "kind": "Quiet",
+        "kind": "Plain",
+        "icon": "mark-unread",
         "label": "Mark as unread",
         "disabled": false
       },
@@ -153,8 +200,7 @@ expression: "open(&mut kit, DINNER).await"
       "props": {},
       "children": [
         "header",
-        "summary",
-        "mails"
+        "content"
       ],
       "on": {
         "open": {
@@ -184,18 +230,9 @@ expression: "open(&mut kit, DINNER).await"
         "text": {
           "$state": "/thread/subject"
         },
-        "muted": false
+        "muted": false,
+        "size": "Title"
       }
-    },
-    "summary": {
-      "type": "Row",
-      "props": {},
-      "children": [
-        "subject",
-        "count",
-        "mark_read",
-        "mark_unread"
-      ]
     }
   }
 }
