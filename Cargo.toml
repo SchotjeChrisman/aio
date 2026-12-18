@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["protocol"]
+members = ["protocol", "app-kit"]
 
 [workspace.package]
 edition = "2024"
