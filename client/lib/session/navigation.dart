@@ -20,10 +20,13 @@ class Navigation {
     _stacks.putIfAbsent(app, () => [start]);
   }
 
-  /// Opens [screen] on top of [app]'s stack and shows that app.
-  void push(String app, String screen, {required String start}) {
+  /// Opens [screen] in [app]'s stack right above [above], dropping the screens that were
+  /// above it, and shows that app; on top of the stack when [above] is not in it.
+  void push(String app, String screen, {required String start, String? above}) {
     showApp(app, start: start);
     final stack = _stacks[app]!;
+    final aboveIndex = above == null ? -1 : stack.lastIndexOf(above);
+    if (aboveIndex >= 0) stack.removeRange(aboveIndex + 1, stack.length);
     if (stack.last != screen) stack.add(screen);
   }
 

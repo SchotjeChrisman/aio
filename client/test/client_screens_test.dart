@@ -1,10 +1,16 @@
+import 'package:aio_client/components/actions/ask_button.dart';
 import 'package:aio_client/components/content/mail_row.dart';
+import 'package:aio_client/components/shell/header.dart';
+import 'package:aio_client/design/tokens.g.dart';
+import 'package:aio_client/protocol/catalog.g.dart';
 import 'package:aio_client/components/feedback/toast.dart';
 import 'package:aio_client/components/inputs/text_field.dart';
 import 'package:aio_client/link/runner_connection.dart';
 import 'package:aio_client/link/runner_link.dart';
 import 'package:aio_client/session/client_session.dart';
 import 'package:aio_client/shell/client_app.dart';
+import 'package:aio_client/shell/desktop_shell.dart';
+import 'package:aio_client/shell/home_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -70,13 +76,25 @@ Future<void> openThread(WidgetTester tester, FakeRunner runner, {Map<String, dyn
   await draw(tester);
 }
 
+/// Opens Mail and its first thread with the documents shaped as the Mail app sends them.
+Future<void> openAppThread(WidgetTester tester, FakeRunner runner) async {
+  await tester.tap(find.text('Mail'));
+  await draw(tester);
+  runner.screen(appInboxDocument());
+  await draw(tester);
+  await tester.tap(find.text('Mara Lind'));
+  await draw(tester);
+  runner.screen(appThreadDocument());
+  await draw(tester);
+}
+
 void main() {
   group('desktop shell', () {
     testWidgets('lists Home and each app in the sidebar, Home open first', (tester) async {
       await startClient(tester);
       expect(find.text('Home'), findsWidgets);
       expect(find.text('Mail'), findsOneWidget);
-      expect(find.text('No home app runs yet'), findsOneWidget);
+      expect(find.text(homeAppToCome), findsOneWidget);
     });
 
     testWidgets("opening an app opens its start screen with the runner and draws it", (tester) async {
@@ -127,7 +145,108 @@ void main() {
     });
   });
 
+  group('desktop panes', () {
+    AioMailRow row(WidgetTester tester, String sender) =>
+        tester.widget<AioMailRow>(find.ancestor(of: find.text(sender), matching: find.byType(AioMailRow)));
+
+    testWidgets('an open app shows its start screen as the list pane, nothing selected yet', (tester) async {
+      final (:runner, link: _, session: _) = await startClient(tester);
+      await openInbox(tester, runner);
+      expect(find.byType(AioMailRow), findsNWidgets(2));
+      expect(find.text('Nothing selected'), findsOneWidget);
+      expect(row(tester, 'Mara Lind').props.selected, isNot(true));
+    });
+
+    testWidgets('a row opens its screen beside the list, and that row is drawn selected', (tester) async {
+      final (:runner, link: _, session: _) = await startClient(tester);
+      await openThread(tester, runner);
+      expect(find.byType(AioMailRow), findsNWidgets(2), reason: 'the list stays beside the thread');
+      expect(find.text('Mark as read'), findsOneWidget);
+      expect(row(tester, 'Mara Lind').props.selected, isTrue);
+      expect(row(tester, 'City Library').props.selected, isNot(true));
+    });
+
+    testWidgets('another row replaces the reading pane instead of stacking on it', (tester) async {
+      final (:runner, link: _, :session) = await startClient(tester);
+      await openThread(tester, runner);
+      await tester.tap(find.text('City Library'));
+      await draw(tester);
+      expect(session.navigation.openStack, ['mail/inbox', 'mail/thread/t2']);
+      expect(runner.sentOfType('close').single['screen'], 'mail/thread/t1');
+      expect(row(tester, 'City Library').props.selected, isTrue);
+      expect(row(tester, 'Mara Lind').props.selected, isNot(true));
+    });
+
+    testWidgets("one header in the desktop place shows the reading pane's trail; the panes draw none", (
+      tester,
+    ) async {
+      final (:runner, link: _, session: _) = await startClient(tester);
+      await openAppThread(tester, runner);
+      final header = tester.widget<AioHeader>(find.byType(AioHeader));
+      expect(header.props.place, HeaderPlace.DESKTOP);
+      expect([...?header.props.trail, header.props.title], ['Mail', 'Inbox', 'Dinner on Friday?']);
+      expect(find.byType(AioAskButton), findsNothing);
+    });
+
+    testWidgets("with nothing selected the header is the start screen's", (tester) async {
+      final (:runner, link: _, session: _) = await startClient(tester);
+      await tester.tap(find.text('Mail'));
+      await draw(tester);
+      runner.screen(appInboxDocument());
+      await draw(tester);
+      final header = tester.widget<AioHeader>(find.byType(AioHeader));
+      expect([header.props.place, header.props.title, header.props.note], [HeaderPlace.DESKTOP, 'Inbox', '3 unread']);
+    });
+
+    testWidgets('a narrow window shows one screen at a time with the header the app sent', (tester) async {
+      final (:runner, link: _, session: _) = await startClient(tester);
+      tester.view.physicalSize = const Size(twoPaneMinWidth - 1, 900);
+      await openAppThread(tester, runner);
+      expect(find.byType(AioMailRow), findsNothing);
+      expect(tester.widget<AioHeader>(find.byType(AioHeader)).props.place, HeaderPlace.DEEP);
+      expect(find.byType(AioAskButton), findsOneWidget);
+    });
+  });
+
   group('screens', () {
+    testWidgets("Text draws its three sizes from the design's type tokens", (tester) async {
+      final (:runner, link: _, session: _) = await startClient(tester);
+      Map<String, dynamic> text(String words, String? size) => {
+        'id': words,
+        'element': {
+          'type': 'Text',
+          'props': {'text': words, 'size': ?size},
+        },
+      };
+      await openThread(
+        tester,
+        runner,
+        document: threadDocument(
+          extra: [text('A title', 'Title'), text('Some body', 'Body'), text('A note', 'Note'), text('Unsized', null)],
+        ),
+      );
+      TextStyle style(String words) => tester.widget<Text>(find.text(words)).style!;
+      for (final (words, expected) in [
+        ('A title', AioType.s16Bold),
+        ('Some body', AioType.s14Regular),
+        ('A note', AioType.s12Regular),
+        ('Unsized', AioType.s14Regular),
+      ]) {
+        expect((style(words).fontSize, style(words).fontWeight), (expected.fontSize, expected.fontWeight), reason: words);
+      }
+    });
+
+    testWidgets("a title Text takes the row's free space, so the rest sits at the end", (tester) async {
+      final (:runner, link: _, session: _) = await startClient(tester);
+      await openAppThread(tester, runner);
+      final head = find.ancestor(of: find.text('4 mails'), matching: find.byType(Row)).first;
+      final title = find.descendant(of: head, matching: find.text('Dinner on Friday?'));
+      expect(tester.getTopLeft(title).dx, tester.getTopLeft(head).dx);
+      expect(tester.getSize(title).width, greaterThan(500), reason: 'the title fills what the count and tools leave');
+      expect(tester.getTopRight(find.bySemanticsLabel('Mark as unread')).dx, tester.getTopRight(head).dx);
+      expect(tester.getTopRight(head).dx, 1440 - 24, reason: "the reading pane's right padding");
+    });
+
     testWidgets('a patch from the held version updates the screen', (tester) async {
       final (:runner, link: _, :session) = await startClient(tester);
       await openInbox(tester, runner);
@@ -266,7 +385,7 @@ void main() {
       await openThread(tester, runner);
       await tester.tap(find.text('Home').first);
       await draw(tester);
-      expect(find.text('No home app runs yet'), findsOneWidget);
+      expect(find.text(homeAppToCome), findsOneWidget);
       await tester.tap(find.text('Mail'));
       await draw(tester);
       expect(find.text('Mark as read'), findsOneWidget);
@@ -441,7 +560,7 @@ void main() {
 
       runner.welcome();
       await draw(tester);
-      expect(find.text('No home app runs yet'), findsOneWidget);
+      expect(find.text(homeAppToCome), findsOneWidget);
     });
 
     testWidgets('Copy copies the fingerprint and Copy command the command', (tester) async {

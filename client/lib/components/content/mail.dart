@@ -4,13 +4,13 @@ import '../../design/theme.dart';
 import '../../design/tokens.g.dart';
 import '../../protocol/catalog.g.dart';
 import '../basics/avatar.dart';
+import 'html_text.dart';
 
 /// The room a mail leaves on the side away from its sender, so own mails stand apart.
 const _indent = 44.0;
 const _padding = EdgeInsets.fromLTRB(AioSpace.s16, AioSpace.s12, AioSpace.s16, AioSpace.s14);
 const _avatarDiameter = 32.0;
 const _lineGap = 1.0;
-const _bodyMaxLines = 6;
 
 /// One mail of a thread: who sent it to whom and when, its body, and its attachments as
 /// [children]. The user's own mails sit to the right on a tint.
@@ -36,11 +36,8 @@ class AioMail extends StatelessWidget {
         spacing: AioSpace.s10,
         children: [
           _MailHead(props),
-          // ponytail: plain text until the sanitised HTML body has a renderer.
           Text(
-            props.body,
-            maxLines: _bodyMaxLines,
-            overflow: TextOverflow.ellipsis,
+            htmlAsText(props.body),
             style: AioType.s15RegularParagraph.copyWith(color: colours.text),
           ),
           ...children,

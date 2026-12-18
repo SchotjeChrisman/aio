@@ -162,7 +162,7 @@ final Map<String, ElementBuilder> elementBuilders = {
   // Content
   'Widget': _widget,
   'AppTile': (e) => AioAppTile(AppTileProps.fromJson(e.props), onPress: e.on(_press)),
-  'MailRow': (e) => AioMailRow(MailRowProps.fromJson(e.props), onPress: e.on(_press)),
+  'MailRow': (e) => AioMailRow(MailRowProps.fromJson(_selectedWhenOpen(e)), onPress: e.on(_press)),
   'ListRow': (e) => AioListRow(ListRowProps.fromJson(e.props), onPress: e.on(_press)),
   'OptionRow': (e) => AioOptionRow(OptionRowProps.fromJson(e.props), onPress: e.on(_press)),
   'Mail': (e) => AioMail(MailProps.fromJson(e.props), children: e.children()),
@@ -220,6 +220,14 @@ Widget _header(ElementContext element) {
     onOpen: (index) => element.session.openTrailPlace(index, trailLength),
     onAsk: element.on('ask'),
   );
+}
+
+/// A row whose press opens the screen shown deepest (the desktop's reading pane) is drawn
+/// selected, whatever the app sent.
+Map<String, dynamic> _selectedWhenOpen(ElementContext element) {
+  final opens = element.navigateTarget(_press);
+  if (opens == null || opens != element.session.navigation.openScreen) return element.props;
+  return {...element.props, 'selected': true};
 }
 
 /// The trail's last place is the open screen, so the earlier ones end one before it.

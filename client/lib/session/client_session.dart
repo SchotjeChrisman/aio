@@ -53,7 +53,7 @@ class ClientSession extends ChangeNotifier {
   void run(String screen, ActionCall call) {
     switch (call.action) {
       case navigateAction:
-        _openScreen(call.params['screen'] as String);
+        _openScreen(call.params['screen'] as String, from: screen);
       case backAction:
         goBack();
       default:
@@ -104,13 +104,15 @@ class ClientSession extends ChangeNotifier {
     super.dispose();
   }
 
-  void _openScreen(String screen) {
+  /// Opens [screen] above the screen it was opened [from], so a row of the desktop's list
+  /// pane replaces the reading pane instead of stacking on it.
+  void _openScreen(String screen, {required String from}) {
     final app = _appOf(screen) ?? openApp;
     if (app == null) {
       debugPrint('session: no app shows "$screen"');
       return;
     }
-    _navigate(() => navigation.push(app.name, screen, start: app.start));
+    _navigate(() => navigation.push(app.name, screen, start: app.start, above: from));
   }
 
   /// The app whose screens share [screen]'s first part ("mail" of "mail/thread/42").

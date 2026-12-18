@@ -77,7 +77,7 @@ jobs:
         run: |
           flutter config --no-analytics
           flutter build macos --release
-          ditto -c -k --keepParent build/macos/Build/Products/Release/aio_client.app "$RUNNER_TEMP/aio-macos.zip"
+          ditto -c -k --keepParent build/macos/Build/Products/Release/AIO.app "$RUNNER_TEMP/aio-macos.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos

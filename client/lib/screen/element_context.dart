@@ -16,8 +16,9 @@ class ElementContext {
     required this.element,
     required this.bindings,
     required this.buildChild,
-    required this.elementType,
+    required this.elementNamed,
     required this.isEmbedded,
+    required this.hasShellHeader,
     required this.embedScreen,
   });
 
@@ -28,11 +29,15 @@ class ElementContext {
   final Bindings bindings;
   final ChildBuilder buildChild;
 
-  /// The type of another element of the same document, or null if it has none.
-  final String? Function(String id) elementType;
+  /// Another element of the same document as sent, or null when there is no such element.
+  final Map<String, dynamic>? Function(String id) elementNamed;
 
   /// Drawn inside another screen through an Embed, so it takes only the height it needs.
   final bool isEmbedded;
+
+  /// The shell draws this screen's leading Header itself (the desktop's one header above
+  /// both panes), so the screen leaves it out.
+  final bool hasShellHeader;
 
   /// Draws another screen inside this one, kept open with the runner while shown.
   final Widget Function(String screen) embedScreen;
@@ -43,6 +48,9 @@ class ElementContext {
   late final Map<String, dynamic> props = resolveBound(rawProps, bindings) as Map<String, dynamic>;
 
   List<String> get childIds => [for (final child in (element['children'] as List?) ?? const []) child as String];
+
+  /// The type of another element of the same document, or null if it has none.
+  String? elementType(String id) => elementNamed(id)?['type'] as String?;
 
   List<Widget> children() => [for (final child in childIds) ?buildChild(child, bindings)];
 
@@ -64,6 +72,14 @@ class ElementContext {
       if (pointer != null) session.writeInput(screen, pointer, toJson == null ? value : toJson(value));
       if (call != null) run(call);
     };
+  }
+
+  /// The screen [event] opens with the built-in `navigate`, or null when it runs anything else.
+  String? navigateTarget(String event) {
+    final call = _handler(event);
+    if (call == null || call.action != navigateAction) return null;
+    final screen = resolveBound(call.params, bindings) as Map<String, dynamic>;
+    return screen['screen'] as String?;
   }
 
   void run(ActionCall call) => runCall(session, screen, call, item: bindings.item);

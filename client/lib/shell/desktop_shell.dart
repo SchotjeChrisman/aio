@@ -1,20 +1,25 @@
 import 'package:flutter/widgets.dart';
 
 import '../components/actions/text_action.dart';
-import '../components/content/empty_state.dart';
 import '../components/feedback/notice.dart';
 import '../components/feedback/toast.dart';
-import '../components/shell/header.dart';
 import '../design/tokens.g.dart';
 import '../link/runner_link.dart';
 import '../protocol/catalog.g.dart';
 import '../screen/screen_view.dart';
 import '../session/client_session.dart';
+import 'app_panes.dart';
+import 'home_screen.dart';
 import 'sidebar.dart';
 
 const _toastWidth = 360.0;
 
-/// The desktop: the sidebar, and beside it the open screen, or Home. While the link is down
+/// Windows at least this wide show an open app as two panes (the approved desktop screens);
+/// narrower ones show one screen at a time, as the phone does. The sidebar, list pane and a
+/// reading pane of about 450 fit at this width.
+const twoPaneMinWidth = 960.0;
+
+/// The desktop: the sidebar, and beside it the open app, or Home. While the link is down
 /// the last screens stay readable under a notice that they may be out of date.
 class DesktopShell extends StatelessWidget {
   const DesktopShell({super.key, required this.session, required this.phase, required this.onRetry});
@@ -28,7 +33,6 @@ class DesktopShell extends StatelessWidget {
     return ListenableBuilder(
       listenable: session,
       builder: (context, _) {
-        final openScreen = session.navigation.openScreen;
         final toast = session.toast;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -41,11 +45,7 @@ class DesktopShell extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (phase != LinkPhase.connected) _OfflineNotice(phase: phase, onRetry: onRetry),
-                      Expanded(
-                        child: openScreen == null
-                            ? const HomeScreen()
-                            : ScreenView(key: ValueKey(openScreen), session: session, screen: openScreen),
-                      ),
+                      Expanded(child: _openApp(context)),
                     ],
                   ),
                   if (toast != null)
@@ -65,26 +65,13 @@ class DesktopShell extends StatelessWidget {
       },
     );
   }
-}
 
-/// Home in milestone 1: no home app runs yet.
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      AioHeader(HeaderProps(place: HeaderPlace.DESKTOP, title: 'Home')),
-      Expanded(
-        child: Center(
-          child: AioEmptyState(
-            EmptyStateProps(title: 'No home app runs yet', text: 'Open an app from the sidebar.'),
-          ),
-        ),
-      ),
-    ],
-  );
+  Widget _openApp(BuildContext context) {
+    final stack = session.navigation.openStack;
+    if (stack.isEmpty) return const HomeScreen();
+    if (MediaQuery.sizeOf(context).width >= twoPaneMinWidth) return AppPanes(session: session, stack: stack);
+    return ScreenView(key: ValueKey(stack.last), session: session, screen: stack.last);
+  }
 }
 
 class _OfflineNotice extends StatelessWidget {

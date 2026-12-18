@@ -17,4 +17,7 @@ const monthNames = [
 ];
 
 /// Monday first, as DateTime.weekday counts.
+const weekdayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/// Monday first, as DateTime.weekday counts.
 const weekdayShortNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

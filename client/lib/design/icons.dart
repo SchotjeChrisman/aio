@@ -51,6 +51,8 @@ const interfaceIcons = <String, IconData>{
   'new-conversation': LucideIcons.messageSquarePlus,
   'stop': LucideIcons.square,
   'sources': LucideIcons.bookOpen,
+  'mark-read': LucideIcons.mailOpen,
+  'mark-unread': LucideIcons.mail,
 };
 
 /// A named interface icon; a name AIO does not know draws nothing in its place.
