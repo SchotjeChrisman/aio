@@ -103,9 +103,10 @@ fn mark_as(thread: i64, read: bool) -> ActionCall {
     mark
 }
 
-/// One of the two buttons, each shown only while it would change something.
+/// One of the two buttons, each shown only while it would change something. Its icon is
+/// the thread's current state (the user's choice), its label what pressing it does.
 fn mark_button(thread: i64, read: bool) -> Element {
-    let (label, icon) = if read { ("Mark as read", "mark-read") } else { ("Mark as unread", "mark-unread") };
+    let (label, icon) = if read { ("Mark as read", "mail-unread") } else { ("Mark as unread", "mail-read") };
     let mut button = element(Component::IconButton(IconButtonProps {
         kind: IconButtonKind::Plain,
         icon: icon.to_string(),

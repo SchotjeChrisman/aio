@@ -36,10 +36,8 @@ class AioMail extends StatelessWidget {
         spacing: AioSpace.s10,
         children: [
           _MailHead(props),
-          Text(
-            htmlAsText(props.body),
-            style: AioType.s15RegularParagraph.copyWith(color: colours.text),
-          ),
+          for (final paragraph in htmlParagraphs(props.body))
+            Text(paragraph, style: AioType.s15RegularParagraph.copyWith(color: colours.text)),
           ...children,
         ],
       ),

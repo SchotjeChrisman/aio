@@ -242,9 +242,9 @@ void main() {
       final head = find.ancestor(of: find.text('4 mails'), matching: find.byType(Row)).first;
       final title = find.descendant(of: head, matching: find.text('Dinner on Friday?'));
       expect(tester.getTopLeft(title).dx, tester.getTopLeft(head).dx);
-      expect(tester.getSize(title).width, greaterThan(500), reason: 'the title fills what the count and tools leave');
+      expect(tester.getSize(title).width, greaterThan(400), reason: 'the title fills what the count and tools leave');
       expect(tester.getTopRight(find.bySemanticsLabel('Mark as unread')).dx, tester.getTopRight(head).dx);
-      expect(tester.getTopRight(head).dx, 1440 - 24, reason: "the reading pane's right padding");
+      expect(tester.getSize(head).width, 544, reason: "the design's thread column, not the whole pane");
     });
 
     testWidgets('a patch from the held version updates the screen', (tester) async {

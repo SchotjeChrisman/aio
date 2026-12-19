@@ -212,7 +212,7 @@ Map<String, dynamic> _markButton({required bool read}) => {
   'type': 'IconButton',
   'props': {
     'kind': 'Plain',
-    'icon': read ? 'mark-read' : 'mark-unread',
+    'icon': read ? 'mail-unread' : 'mail-read',
     'label': read ? 'Mark as read' : 'Mark as unread',
     'disabled': false,
   },

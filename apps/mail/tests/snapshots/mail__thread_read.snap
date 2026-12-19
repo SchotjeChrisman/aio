@@ -104,7 +104,7 @@ expression: "open(&mut kit, OFFICE).await"
       "type": "IconButton",
       "props": {
         "kind": "Plain",
-        "icon": "mark-read",
+        "icon": "mail-unread",
         "label": "Mark as read",
         "disabled": false
       },
@@ -137,7 +137,7 @@ expression: "open(&mut kit, OFFICE).await"
       "type": "IconButton",
       "props": {
         "kind": "Plain",
-        "icon": "mark-unread",
+        "icon": "mail-read",
         "label": "Mark as unread",
         "disabled": false
       },

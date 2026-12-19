@@ -1,4 +1,4 @@
-/// A mail body's HTML as plain text: paragraphs from `<p>`, line breaks from `<br>`,
+/// A mail body's HTML as plain-text paragraphs: one per `<p>`, line breaks from `<br>`,
 /// entities decoded and every other tag dropped, so no tag ever shows.
 // ponytail: text only until the HTML sanitiser comes (SPEC 5.4: the Mail component draws
 // sanitised HTML with remote images blocked); then the body is drawn as HTML.
@@ -9,18 +9,17 @@ final _paragraphEnd = RegExp(r'</p\s*>', caseSensitive: false);
 final _lineBreak = RegExp(r'<br\s*/?>', caseSensitive: false);
 final _tag = RegExp(r'<[^>]*>');
 final _entity = RegExp(r'&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);');
-const _paragraphGap = '\n\n';
 const _replacementCharacter = 0xFFFD;
 const _lastCodePoint = 0x10FFFF;
 
 const _namedEntities = {'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'", 'nbsp': '\u00A0'};
 
-String htmlAsText(String html) => html
+List<String> htmlParagraphs(String html) => html
     .replaceAll(_whitespace, ' ')
     .split(_paragraphEnd)
     .map(_paragraphText)
     .where((paragraph) => paragraph.isNotEmpty)
-    .join(_paragraphGap);
+    .toList();
 
 String _paragraphText(String html) {
   final text = _decodeEntities(html.replaceAll(_lineBreak, '\n').replaceAll(_tag, ''));
@@ -37,7 +36,4 @@ String _decodeEntities(String text) => text.replaceAllMapped(_entity, (match) {
 });
 
 bool _isCharacter(int? codePoint) =>
-    codePoint != null &&
-    codePoint > 0 &&
-    codePoint <= _lastCodePoint &&
-    !(codePoint >= 0xD800 && codePoint <= 0xDFFF);
+    codePoint != null && codePoint > 0 && codePoint <= _lastCodePoint && !(codePoint >= 0xD800 && codePoint <= 0xDFFF);
