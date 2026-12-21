@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["protocol", "app-kit", "runner", "apps/mail", "connectors/proton"]
+members = ["protocol", "app-kit", "runner", "apps/mail", "connectors/proton", "unlock"]
 
 [workspace.package]
 edition = "2024"
@@ -10,9 +10,12 @@ edition = "2024"
 aio-protocol = { path = "protocol" }
 aio-app = { path = "app-kit" }
 async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
+hyper = { version = "1.13.1", features = ["server", "http1"] }
+hyper-util = { version = "0.1.22", features = ["server", "tokio"] }
 insta = { version = "1.49.0", features = ["json"] }
 json-patch = "6.0.0"
 mail-parser = "1.0.6"
+rcgen = "0.14.12"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "logging"] }
 schemars = "1.2.3"

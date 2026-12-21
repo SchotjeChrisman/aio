@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Plays the host commands aio-unlock runs (cryptsetup, mount, umount, mountpoint, systemctl,
+# chown) for dev/unlock.sh; it is called under each of those names. Nothing is encrypted or
+# mounted: the "volume" is two marker files, and dev/state/aio is always readable.
+set -euo pipefail
+
+markers=${STAND_IN_STATE:?}
+passphrase=${STAND_IN_PASSPHRASE:?}
+ready=${STAND_IN_READY:?}
+mkdir -p "$markers"
+
+case "$(basename "$0") ${1:-}" in
+  "cryptsetup open")
+    # Compared byte for byte with cmp (command substitution would drop NUL bytes): a trailing
+    # newline or a NUL makes it a different passphrase, as with LUKS.
+    if cmp -s - <(printf '%s' "$passphrase"); then
+      touch "$markers/open"
+    else
+      echo "No key available with this passphrase." >&2
+      exit 2
+    fi ;;
+  "cryptsetup close") rm -f "$markers/open" ;;
+  "cryptsetup status") [ -e "$markers/open" ] || exit 4 ;;
+  "mountpoint -q") [ -e "$markers/mounted" ] || exit 1 ;;
+  "mount "*) touch "$markers/mounted" ;;
+  "umount "*) rm -f "$markers/mounted" ;;
+  "systemctl start")
+    echo "stand-in: systemctl start $2" >&2
+    # The dev runner runs already (dev/run.sh) and does not write run/ready yet.
+    if [ "$2" = aio.service ]; then mkdir -p "$(dirname "$ready")" && touch "$ready"; fi ;;
+  "systemctl stop") echo "stand-in: systemctl stop $2" >&2 ;;
+  "chown "*) ;;
+  *) echo "stand-in: $(basename "$0") $* is not simulated" >&2; exit 1 ;;
+esac
