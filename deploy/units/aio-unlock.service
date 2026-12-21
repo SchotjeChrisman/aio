@@ -1,0 +1,18 @@
+# The unlock service (SPEC 2): runs from boot, as root, and starts AIO's containers once a
+# paired device has sent the passphrase.
+[Unit]
+Description=AIO unlock service
+Wants=netbird.service
+After=netbird.service
+
+[Service]
+# Binds the NetBird address even before the interface has it (IP_FREEBIND).
+ExecStart=/opt/aio-unlock/aio-unlock serve --listen @NETBIRD_IP@ --units aio-bridge.service,aio.service
+# A first-device code made on the console waits here, in memory (SPEC 1).
+RuntimeDirectory=aio-unlock
+RuntimeDirectoryMode=0700
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

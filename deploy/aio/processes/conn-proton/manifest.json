@@ -1,0 +1,1 @@
+{"name": "conn-proton", "kind": "connector", "serves": "mail", "command": ["./conn-proton"], "protocol": 1}

@@ -1,0 +1,31 @@
+# AIO's own programs: the runner and the processes it starts (SPEC 1). Started by the unlock
+# service after it opened the volume, so it has no [Install]: nothing starts it at boot.
+[Unit]
+Description=AIO
+# Its folders are on the volume; on the bare mount point they would land on the host disk.
+AssertPathIsMountPoint=/srv/aio/data
+
+[Container]
+Image=@IMAGE_PREFIX@/aio:dev
+ContainerName=aio
+UIDMap=0:200000:65536
+GIDMap=0:200000:65536
+# bridge-socket/'s group, for conn-proton.
+GIDMap=65536:600001:1
+ReadOnly=true
+Tmpfs=/tmp:rw,size=256m,mode=1777
+Volume=/srv/aio/data/aio:/aio:Z
+# Read-only, and the folder rather than its files, so the unlock service's atomic replaces
+# stay visible.
+Volume=/var/lib/aio-unlock/shared:/etc/aio:ro,Z
+Volume=/srv/aio/data/bridge-socket:/run/bridge-socket:z
+Network=aio-outside.network
+PublishPort=@NETBIRD_IP@:8443:8443
+LogDriver=k8s-file
+# LogOpt= is newer than Ubuntu 24.04's podman 4.9; PodmanArgs works on both.
+PodmanArgs=--log-opt=path=/srv/aio/data/container-logs/aio.log --log-opt=max-size=10mb
+# conn-proton runs with gid 65536 (host gid 600001) to reach bridge-socket/ (SPEC 1).
+Exec=--data /aio --run /run/aio --listen 0.0.0.0:8443 --certificate /etc/aio/server.crt --devices /etc/aio/devices.json --process-group conn-proton=65536
+
+[Service]
+Restart=on-failure

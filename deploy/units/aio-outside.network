@@ -1,0 +1,3 @@
+# The network the AIO container shares with the outside programs' containers (SPEC 1).
+[Network]
+NetworkName=aio-outside

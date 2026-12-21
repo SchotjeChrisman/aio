@@ -1,0 +1,12 @@
+# Only what the AIO image's build needs (deploy/aio/Containerfile); everything else, the
+# client and the build folders above all, stays out of the build context.
+*
+!Cargo.toml
+!Cargo.lock
+!app-kit
+!apps
+!connectors
+!protocol
+!runner
+!unlock
+!deploy/aio

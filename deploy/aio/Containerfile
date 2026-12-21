@@ -1,0 +1,20 @@
+# The AIO container image: the runner and the processes this release ships (SPEC 1, 5.2).
+# Built from the repository's root, in AIO's Rust build image (protoc, Bridge's bridge.proto):
+#   podman build -t localhost/aio-rust-build dev/rust-build
+#   podman build -f deploy/aio/Containerfile -t aio .
+ARG BUILD_IMAGE=localhost/aio-rust-build
+
+FROM ${BUILD_IMAGE} AS build
+WORKDIR /work
+COPY . .
+RUN cargo build --release --locked -p aio-runner -p app-mail -p conn-proton
+
+# The same Debian release as the build image, so the binaries find the glibc they were built
+# against.
+FROM docker.io/library/debian:trixie-slim
+COPY --from=build /work/target/release/aio-runner /usr/local/bin/aio-runner
+COPY deploy/aio/processes /opt/aio/processes
+COPY --from=build /work/target/release/app-mail /opt/aio/processes/app-mail/app-mail
+COPY --from=build /work/target/release/conn-proton /opt/aio/processes/conn-proton/conn-proton
+COPY deploy/aio/entrypoint.sh /usr/local/bin/aio-entrypoint
+ENTRYPOINT ["/usr/local/bin/aio-entrypoint"]
