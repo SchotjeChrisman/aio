@@ -1,8 +1,7 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'device_identity.dart';
-import 'self_signed_certificate.dart';
+import 'pinned_client.dart';
 
 /// SPEC 4's keep-alive: a WebSocket ping every 30 s from the client.
 const pingInterval = Duration(seconds: 30);
@@ -17,8 +16,8 @@ abstract interface class RunnerConnection {
   Future<void> close();
 }
 
-/// Where the runner is (host:port) and the fingerprint of its certificate, as the user typed
-/// them on first start (server_settings.dart).
+/// Where the runner is (host:port) and the fingerprint of its certificate, as pairing found
+/// them on first start. The unlock service serves the same certificate on the same host.
 class RunnerAddress {
   const RunnerAddress({required this.server, required this.fingerprint});
 
@@ -26,19 +25,17 @@ class RunnerAddress {
   final String fingerprint;
 
   Uri get webSocketUri => Uri.parse('wss://$server/v1/ws');
+
+  String get host => hostOf(server);
 }
+
+/// The host of a host:port, an IPv6 address without its brackets, as Uri and sockets take it.
+String hostOf(String server) => server.substring(0, server.lastIndexOf(':')).replaceAll(RegExp(r'^\[|\]$'), '');
 
 /// Opens the WebSocket over mutual TLS: this device shows [identity]'s certificate, and
 /// the runner is accepted only by its pinned fingerprint.
 Future<RunnerConnection> connectToRunner(RunnerAddress address, DeviceIdentity identity) async {
-  // No trusted roots: every server certificate then fails normal verification and reaches
-  // the pin check, so a certificate some public authority signed is never accepted by itself.
-  final context = SecurityContext(withTrustedRoots: false)
-    ..useCertificateChainBytes(utf8.encode(identity.certificatePem))
-    ..usePrivateKeyBytes(utf8.encode(identity.privateKeyPem));
-  final client = HttpClient(context: context)
-    ..badCertificateCallback = (certificate, host, port) =>
-        certificateFingerprint(certificate.der) == address.fingerprint.toLowerCase();
+  final client = pinnedHttpClient(identity, address.fingerprint);
   final socket = await WebSocket.connect(address.webSocketUri.toString(), customClient: client);
   socket.pingInterval = pingInterval;
   return _WebSocketConnection(socket);

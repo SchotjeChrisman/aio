@@ -4,6 +4,7 @@
 //     final appsMessage = appsMessageFromJson(jsonString);
 //     final closeMessage = closeMessageFromJson(jsonString);
 //     final helloMessage = helloMessageFromJson(jsonString);
+//     final needsUserMessage = needsUserMessageFromJson(jsonString);
 //     final openMessage = openMessageFromJson(jsonString);
 //     final patchMessage = patchMessageFromJson(jsonString);
 //     final resultMessage = resultMessageFromJson(jsonString);
@@ -27,6 +28,10 @@ String closeMessageToJson(CloseMessage data) => json.encode(data.toJson());
 HelloMessage helloMessageFromJson(String str) => HelloMessage.fromJson(json.decode(str));
 
 String helloMessageToJson(HelloMessage data) => json.encode(data.toJson());
+
+NeedsUserMessage needsUserMessageFromJson(String str) => NeedsUserMessage.fromJson(json.decode(str));
+
+String needsUserMessageToJson(NeedsUserMessage data) => json.encode(data.toJson());
 
 OpenMessage openMessageFromJson(String str) => OpenMessage.fromJson(json.decode(str));
 
@@ -167,6 +172,25 @@ class SavedScreen {
       SavedScreen(screen: json["screen"], version: json["version"]);
 
   Map<String, dynamic> toJson() => {"screen": screen, "version": version};
+}
+
+///An account of `app` needs the user (SPEC 8.6): the client shows it as a notification;
+///the app's own screen draws the step.
+class NeedsUserMessage {
+  final String account;
+
+  ///The app's process name.
+  final String app;
+
+  ///The connector's step as it sent it (`kind` plus its fields).
+  final dynamic step;
+
+  NeedsUserMessage({required this.account, required this.app, required this.step});
+
+  factory NeedsUserMessage.fromJson(Map<String, dynamic> json) =>
+      NeedsUserMessage(account: json["account"], app: json["app"], step: json["step"]);
+
+  Map<String, dynamic> toJson() => {"account": account, "app": app, "step": step};
 }
 
 class OpenMessage {

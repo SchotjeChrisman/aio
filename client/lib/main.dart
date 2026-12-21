@@ -10,12 +10,12 @@ import 'link/runner_connection.dart';
 import 'link/runner_link.dart';
 import 'link/server_settings.dart';
 import 'link/uuid_v7.dart';
+import 'outbox/device_data_key.dart';
+import 'outbox/outbox_file.dart';
+import 'outbox/outbox_store.dart';
 import 'session/client_session.dart';
 import 'shell/client_app.dart';
-
-/// Set in the secure store once a runner has let this device in; until then the client
-/// starts on the setup screen.
-const _linkedEntry = 'runner_linked';
+import 'unlock/https_unlock_api.dart';
 
 /// The macOS data protection keychain needs a keychain-access-groups entitlement, and so a
 /// provisioning profile, which the unsigned CI build has none of; the login keychain needs
@@ -26,20 +26,21 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final now = DateTime.now();
   final identity = await loadOrCreateDeviceIdentity(_storage, now: now);
-  final isFirstRun = await _storage.read(key: _linkedEntry) == null;
   var address = await loadRunnerAddress(_storage);
   // The link connects only once an address is known, so the closure never sees null.
   final link = RunnerLink(connect: () => connectToRunner(address!, identity));
   final random = Random.secure();
-  final session = ClientSession(link: link, newActionId: () => uuidV7(now: DateTime.now(), random: random));
-  link.phase.addListener(() {
-    if (link.phase.value == LinkPhase.connected) unawaited(_storage.write(key: _linkedEntry, value: 'yes'));
-  });
+  final dataKey = await loadOrCreateDeviceDataKey(_storage, random: random);
+  final session = ClientSession(
+    link: link,
+    newActionId: () => uuidV7(now: DateTime.now(), random: random),
+    outboxStore: SqliteOutboxStore.open(outboxFile().path, dataKey),
+  );
+  await session.loadOutbox();
 
-  Future<void> saveAddress(RunnerAddress typed) async {
-    await saveRunnerAddress(_storage, typed);
-    await _storage.delete(key: _linkedEntry);
-    address = typed;
+  Future<void> saveAddress(RunnerAddress paired) async {
+    await saveRunnerAddress(_storage, paired);
+    address = paired;
     link.reconnect();
   }
 
@@ -48,9 +49,10 @@ Future<void> main() async {
     ClientApp(
       session: session,
       device: DeviceFacts(fingerprint: identity.fingerprint, name: Platform.localHostname),
-      isFirstRun: isFirstRun,
       address: address,
       onSaveAddress: saveAddress,
+      unlockApiFor: (address) => HttpsUnlockApi(address: address, identity: identity),
+      pairing: HttpsPairingApi(identity: identity),
     ),
   );
 }

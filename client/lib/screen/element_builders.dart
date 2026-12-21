@@ -80,8 +80,10 @@ import '../components/shell/sidebar_row.dart';
 import '../components/shell/tabs.dart';
 import '../protocol/catalog.g.dart';
 import '../session/action_call.dart';
+import 'bindings.dart';
 import 'element_context.dart';
 import 'layout_elements.dart';
+import 'recipient_suggestions.dart';
 
 typedef ElementBuilder = Widget Function(ElementContext element);
 
@@ -122,11 +124,15 @@ final Map<String, ElementBuilder> elementBuilders = {
     onChange: e.onValue<String>(_change, _value),
     onSubmit: e.on(_submit),
   ),
-  'TextField': (e) => AioTextField(
-    TextFieldProps.fromJson(e.props),
-    onChange: e.onValue<String>(_change, _value),
-    onSubmit: e.on(_submit),
-  ),
+  'TextField': (e) {
+    final props = TextFieldProps.fromJson(e.props);
+    return AioTextField(
+      props,
+      isSecret: props.secret ?? false,
+      onChange: e.onValue<String>(_change, _value),
+      onSubmit: e.on(_submit),
+    );
+  },
   'RecipientsField': _recipientsField,
   'Composer': (e) => AioComposer(
     ComposerProps.fromJson(e.props),
@@ -197,12 +203,15 @@ final Map<String, ElementBuilder> elementBuilders = {
   'AgentHeader': (e) =>
       AioAgentHeader(AgentHeaderProps.fromJson(e.props), onRestart: e.on('restart'), onClose: e.on('close')),
   'ContextChip': (e) => AioContextChip(ContextChipProps.fromJson(e.props), onRemove: e.on('remove')),
-  'Suggestions': (e) => AioSuggestions(SuggestionsProps.fromJson(e.props), onChange: e.onValue<String>(_change, _value)),
+  'Suggestions': (e) =>
+      AioSuggestions(SuggestionsProps.fromJson(e.props), onChange: e.onValue<String>(_change, _value)),
   'Thinking': (e) => const AioThinking(),
   'Steps': (e) => AioSteps(StepsProps.fromJson(e.props), children: e.children()),
   'Sources': _sources,
-  'ChoiceReply': (e) => AioChoiceReply(ChoiceReplyProps.fromJson(e.props), onChange: e.onValue<String>(_change, _value)),
-  'AgentScreen': (e) => AioAgentScreen(AgentScreenProps.fromJson(e.props), onOpen: e.on('open'), children: e.children()),
+  'ChoiceReply': (e) =>
+      AioChoiceReply(ChoiceReplyProps.fromJson(e.props), onChange: e.onValue<String>(_change, _value)),
+  'AgentScreen': (e) =>
+      AioAgentScreen(AgentScreenProps.fromJson(e.props), onOpen: e.on('open'), children: e.children()),
   'AgentError': (e) => AioAgentError(AgentErrorProps.fromJson(e.props), onRetry: e.on(_retry)),
   'AnswerActions': (e) => AioAnswerActions(onCopy: e.on('copy'), onRetry: e.on(_retry)),
   'AgentSheet': (e) => _agentFrame(e, AioAgentSheet.new),
@@ -236,17 +245,36 @@ Widget _breadcrumbs(ElementContext element) {
   return AioBreadcrumbs(props, onOpen: (index) => element.session.openTrailPlace(index, props.trail.length - 1));
 }
 
-/// Picking a suggestion adds that person to the `$bindState` recipients, then sends `change`.
+/// The screen's suggestions narrowed to what is typed, a typed address among them, so
+/// typing needs no round trip. Picking one adds that person to the `$bindState` recipients,
+/// empties what was typed, then sends `change`.
 Widget _recipientsField(ElementContext element) {
   final props = RecipientsFieldProps.fromJson(element.props);
+  final suggestions = recipientSuggestions(
+    typed: props.value,
+    known: props.suggestions ?? const [],
+    chosen: props.recipients,
+  );
+  final addRecipient = element.onValue<Person>(
+    _change,
+    'recipients',
+    toJson: (person) => [for (final chosen in props.recipients) chosen.toJson(), person.toJson()],
+  );
+  final typedPointer = bindStatePointer(element.rawProps[_value]);
   return AioRecipientsField(
-    props,
-    onChange: element.onValue<String>(_change, _value),
-    onPick: element.onValue<Person>(
-      _change,
-      'recipients',
-      toJson: (person) => [for (final chosen in props.recipients) chosen.toJson(), person.toJson()],
+    RecipientsFieldProps(
+      label: props.label,
+      recipients: props.recipients,
+      value: props.value,
+      suggestions: suggestions,
     ),
+    onChange: element.onValue<String>(_change, _value),
+    onPick: addRecipient == null
+        ? null
+        : (person) {
+            if (typedPointer != null) element.session.writeInput(element.screen, typedPointer, '');
+            addRecipient(person);
+          },
   );
 }
 
@@ -265,7 +293,12 @@ Widget _sources(ElementContext element) => AioSources(
       element.session.run(element.screen, ActionCall(action: navigateAction, params: {'screen': source.screen})),
 );
 
-typedef _AgentFrame = Widget Function({Key? key, required Widget header, required Widget askField, List<Widget> children});
+typedef _AgentFrame = Widget Function({
+  Key? key,
+  required Widget header,
+  required Widget askField,
+  List<Widget> children,
+});
 
 /// The agent's sheet and panel take their AgentHeader and AskField children into their own
 /// slots; the other children are the conversation.

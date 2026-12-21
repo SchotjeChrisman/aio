@@ -1,8 +1,11 @@
-/// Where the user is: Home, or an app with its stack of screens, newest last. Each app keeps
-/// its own stack while another app is open, so switching back is instant.
+/// Where the user is: Home, the client's own Devices place, or an app with its stack of
+/// screens, newest last. Each app keeps its own stack while another app is open, so switching
+/// back is instant.
 class Navigation {
-  /// The open app's name, or null on Home.
+  /// The open app's name, or null on Home or Devices.
   String? openApp;
+
+  var isOnDevices = false;
   final _stacks = <String, List<String>>{};
 
   List<String> get openStack => _stacks[openApp] ?? const [];
@@ -12,11 +15,20 @@ class Navigation {
   /// Every screen in any stack: the screens the client keeps open with the runner.
   Set<String> get allScreens => {for (final stack in _stacks.values) ...stack};
 
-  void showHome() => openApp = null;
+  void showHome() {
+    openApp = null;
+    isOnDevices = false;
+  }
+
+  void showDevices() {
+    openApp = null;
+    isOnDevices = true;
+  }
 
   /// Opens [app], on its own stack if it has one, else on [start].
   void showApp(String app, {required String start}) {
     openApp = app;
+    isOnDevices = false;
     _stacks.putIfAbsent(app, () => [start]);
   }
 

@@ -4,37 +4,41 @@ import 'package:aio_client/components/shell/header.dart';
 import 'package:aio_client/design/tokens.g.dart';
 import 'package:aio_client/protocol/catalog.g.dart';
 import 'package:aio_client/components/feedback/toast.dart';
-import 'package:aio_client/components/inputs/text_field.dart';
 import 'package:aio_client/link/runner_connection.dart';
 import 'package:aio_client/link/runner_link.dart';
 import 'package:aio_client/session/client_session.dart';
 import 'package:aio_client/shell/client_app.dart';
 import 'package:aio_client/shell/desktop_shell.dart';
 import 'package:aio_client/shell/home_screen.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_runner.dart';
+import 'support/fake_unlock.dart';
 import 'support/mail_screens.dart';
 
-const _device = DeviceFacts(fingerprint: 'ab12cd', name: 'desk');
-const _serverFingerprint = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
-const _address = RunnerAddress(server: 'aio.dev.internal:8443', fingerprint: _serverFingerprint);
+const _device = DeviceFacts(fingerprint: 'ab12cd34ef', name: 'desk');
+const _address = RunnerAddress(server: 'aio.dev.internal:8443', fingerprint: theServerFingerprint);
 
-/// The client app with a runner address already kept, unless a test says otherwise.
+/// The client app with a runner address already kept, unless a test says otherwise, over an
+/// unlock service that does not answer unless the test passes one.
 ClientApp clientApp(
   ClientSession session, {
-  bool isFirstRun = false,
   RunnerAddress? address = _address,
   Future<void> Function(RunnerAddress address)? onSaveAddress,
-}) => ClientApp(
-  session: session,
-  device: _device,
-  isFirstRun: isFirstRun,
-  address: address,
-  onSaveAddress: onSaveAddress ?? (_) async {},
-);
+  FakeUnlockApi? unlock,
+  FakePairingApi? pairing,
+}) {
+  final unlockApi = unlock ?? FakeUnlockApi();
+  return ClientApp(
+    session: session,
+    device: _device,
+    address: address,
+    onSaveAddress: onSaveAddress ?? (_) async {},
+    unlockApiFor: (_) => unlockApi,
+    pairing: pairing ?? FakePairingApi(),
+  );
+}
 
 /// A runner message reaches the session a microtask after the first pump has drawn its
 /// frame, so drawing what it changed takes a second.
@@ -491,139 +495,6 @@ void main() {
       ]);
       runner.result('action-2', 'done');
       await draw(tester);
-    });
-  });
-
-  group('first start', () {
-    /// The editable text of the field labelled [label].
-    Finder field(String label) =>
-        find.descendant(of: find.widgetWithText(AioTextField, label), matching: find.byType(EditableText));
-
-    /// The client on first start with nothing kept; what Connect saves goes into the list
-    /// and reconnects the link, as main.dart does.
-    Future<({FakeRunner runner, List<RunnerAddress> saved})> startFresh(WidgetTester tester) async {
-      final (:runner, :link, :session) = fakeSession();
-      addTearDown(link.stop);
-      final saved = <RunnerAddress>[];
-      await tester.pumpWidget(
-        clientApp(
-          session,
-          isFirstRun: true,
-          address: null,
-          onSaveAddress: (address) async {
-            saved.add(address);
-            link.reconnect();
-          },
-        ),
-      );
-      return (runner: runner, saved: saved);
-    }
-
-    Future<void> typeAddress(WidgetTester tester, {required String server, required String fingerprint}) async {
-      await tester.enterText(field('Server'), server);
-      await tester.enterText(field('Server fingerprint'), fingerprint);
-      await tester.tap(find.text('Connect'));
-      await draw(tester);
-    }
-
-    testWidgets('with no address kept asks for one, with no way back, and does not connect', (tester) async {
-      final (:runner, saved: _) = await startFresh(tester);
-      expect(find.text('Connect to AIO'), findsOneWidget);
-      expect(field('Server'), findsOneWidget);
-      expect(field('Server fingerprint'), findsOneWidget);
-      expect(find.text('Cancel'), findsNothing);
-      expect(runner.connections, isEmpty);
-    });
-
-    testWidgets('a bad address or fingerprint is marked on its field and nothing is kept', (tester) async {
-      final (:runner, :saved) = await startFresh(tester);
-      await typeAddress(tester, server: 'aio.dev.internal', fingerprint: 'ab12');
-      expect(find.text('Type a host and port, like aio.dev.internal:8443.'), findsOneWidget);
-      expect(find.text('A fingerprint is 64 hex characters.'), findsOneWidget);
-      expect(saved, isEmpty);
-      expect(runner.connections, isEmpty);
-    });
-
-    testWidgets('keeps the fingerprint as lower-case hex, connects, and shows this device until let in', (
-      tester,
-    ) async {
-      final (:runner, :saved) = await startFresh(tester);
-      final typedFingerprint = _serverFingerprint.toUpperCase().replaceAllMapped(RegExp('..'), (pair) => '${pair[0]}:');
-      await typeAddress(tester, server: ' aio.dev.internal:8443 ', fingerprint: typedFingerprint);
-      expect(saved.map((address) => (address.server, address.fingerprint)), [
-        ('aio.dev.internal:8443', _serverFingerprint),
-      ]);
-      expect(runner.connections, hasLength(1));
-      expect(find.text('ab12cd'), findsOneWidget);
-      expect(find.text('dev/add-device.sh desk ab12cd'), findsOneWidget);
-      expect(find.text('Waiting for AIO at aio.dev.internal:8443 to let this device in'), findsOneWidget);
-
-      runner.welcome();
-      await draw(tester);
-      expect(find.text(homeAppToCome), findsOneWidget);
-    });
-
-    testWidgets('Copy copies the fingerprint and Copy command the command', (tester) async {
-      final copied = <String>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
-        return null;
-      });
-      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
-      final (:runner, :link, :session) = fakeSession();
-      addTearDown(link.stop);
-      await tester.pumpWidget(clientApp(session, isFirstRun: true));
-      await tester.tap(find.text('Copy'));
-      await tester.tap(find.text('Copy command'));
-      await draw(tester);
-      expect(copied, ['ab12cd', 'dev/add-device.sh desk ab12cd']);
-    });
-
-    testWidgets('Change server goes back to the settings filled in; Cancel returns', (tester) async {
-      final (:runner, :link, :session) = fakeSession();
-      addTearDown(link.stop);
-      await tester.pumpWidget(clientApp(session, isFirstRun: true));
-      await tester.tap(find.text('Change server'));
-      await draw(tester);
-      expect(find.text('aio.dev.internal:8443'), findsOneWidget);
-      expect(find.text(_serverFingerprint), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await draw(tester);
-      expect(find.text('Add this device to AIO'), findsOneWidget);
-    });
-
-    testWidgets('a new address while unreachable shows the setup screen until that runner lets it in', (tester) async {
-      final (:runner, :link, :session) = fakeSession();
-      addTearDown(link.stop);
-      runner.isReachable = false;
-      final saved = <RunnerAddress>[];
-      await tester.pumpWidget(clientApp(session, onSaveAddress: (address) async => saved.add(address)));
-      link.start();
-      await draw(tester);
-      await tester.tap(find.text('Change server'));
-      await draw(tester);
-      await tester.enterText(field('Server'), 'aio.home:9443');
-      await tester.tap(find.text('Connect'));
-      await draw(tester);
-      expect(saved.single.server, 'aio.home:9443');
-      expect(find.text('Waiting for AIO at aio.home:9443 to let this device in'), findsOneWidget);
-      link.stop();
-    });
-
-    testWidgets('a secure store that refuses the settings says so and stays on the form', (tester) async {
-      final (:runner, :link, :session) = fakeSession();
-      addTearDown(link.stop);
-      await tester.pumpWidget(
-        clientApp(
-          session,
-          isFirstRun: true,
-          address: null,
-          onSaveAddress: (_) async => throw PlatformException(code: 'locked'),
-        ),
-      );
-      await typeAddress(tester, server: 'aio:8443', fingerprint: _serverFingerprint);
-      expect(find.text('Could not keep these settings'), findsOneWidget);
-      expect(field('Server'), findsOneWidget);
     });
   });
 }

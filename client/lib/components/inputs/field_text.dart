@@ -13,6 +13,7 @@ class FieldText extends StatefulWidget {
     this.placeholderStyle,
     this.maxLines = 1,
     this.enabled = true,
+    this.isSecret = false,
     this.focusNode,
     this.semanticLabel,
     this.onChange,
@@ -27,6 +28,9 @@ class FieldText extends StatefulWidget {
   final TextStyle? placeholderStyle;
   final int maxLines;
   final bool enabled;
+
+  /// Shows dots for what is typed and keeps it off the clipboard.
+  final bool isSecret;
   final FocusNode? focusNode;
   final String? semanticLabel;
   final ValueChanged<String>? onChange;
@@ -93,6 +97,7 @@ class _FieldTextState extends State<FieldText> {
                 controller: _controller,
                 focusNode: _focusNode,
                 readOnly: !widget.enabled,
+                obscureText: widget.isSecret,
                 style: widget.style,
                 maxLines: widget.maxLines,
                 minLines: 1,

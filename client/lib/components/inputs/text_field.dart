@@ -13,9 +13,19 @@ const _hintMaxLines = 2;
 
 /// A labelled field; `help` shows under it, and `error`, with its icon, in its place.
 class AioTextField extends StatelessWidget {
-  const AioTextField(this.props, {super.key, this.onChange, this.onSubmit, this.statesController});
+  const AioTextField(
+    this.props, {
+    super.key,
+    this.isSecret = false,
+    this.onChange,
+    this.onSubmit,
+    this.statesController,
+  });
 
   final TextFieldProps props;
+
+  /// Hides what is typed: the client's own passphrase prompt, or a screen's `secret` field.
+  final bool isSecret;
   final ValueChanged<String>? onChange;
   final VoidCallback? onSubmit;
   final WidgetStatesController? statesController;
@@ -39,6 +49,7 @@ class AioTextField extends StatelessWidget {
               value: props.value,
               placeholder: props.placeholder,
               enabled: !disabled,
+              isSecret: isSecret,
               focusNode: focusNode,
               semanticLabel: props.label,
               style: AioType.s14Regular.copyWith(color: disabled ? colours.muted : colours.text),

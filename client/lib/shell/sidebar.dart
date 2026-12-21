@@ -12,7 +12,11 @@ const sidebarWidth = 208.0;
 const _padding = EdgeInsets.fromLTRB(AioSpace.s10, AioSpace.s14, AioSpace.s10, AioSpace.s14);
 const _rowGap = AioSpace.s2;
 
-/// The Home row, then one row per app the runner lists, alphabetically; the open one marked.
+/// The glyph of the client's own Devices row.
+const _devicesGlyph = 'Settings';
+
+/// The Home row, one row per app the runner lists, alphabetically, then the client's own
+/// Devices place; the open one marked.
 class Sidebar extends StatelessWidget {
   const Sidebar({super.key, required this.session});
 
@@ -22,6 +26,7 @@ class Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colours = AioTheme.of(context);
     final openApp = session.navigation.openApp;
+    final isOnDevices = session.navigation.isOnDevices;
     final apps = [...session.apps]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     return Container(
       width: sidebarWidth,
@@ -32,12 +37,19 @@ class Sidebar extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: _rowGap,
           children: [
-            AioSidebarRow(SidebarRowProps(label: 'Home', open: openApp == null), onPress: session.showHome),
+            AioSidebarRow(
+              SidebarRowProps(label: 'Home', open: openApp == null && !isOnDevices),
+              onPress: session.showHome,
+            ),
             for (final app in apps)
               AioSidebarRow(
                 SidebarRowProps(app: app.glyph, label: app.title, open: app.name == openApp, badge: _badge(app.badge)),
                 onPress: () => session.showApp(app),
               ),
+            AioSidebarRow(
+              SidebarRowProps(app: _devicesGlyph, label: 'Devices', open: isOnDevices),
+              onPress: session.showDevices,
+            ),
           ],
         ),
       ),

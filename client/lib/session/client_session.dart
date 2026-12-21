@@ -4,19 +4,27 @@ import 'package:flutter/foundation.dart';
 
 import '../json/json_patch.dart';
 import '../link/runner_link.dart';
+import '../outbox/outbox.dart';
+import '../outbox/outbox_age.dart';
+import '../outbox/outbox_item.dart';
+import '../outbox/outbox_store.dart';
 import '../protocol/link.g.dart';
 import 'action_call.dart';
 import 'navigation.dart';
+import 'needs_user_text.dart';
 import 'screen_model.dart';
 
 const toastLife = Duration(seconds: 4);
 const notConnectedReason = 'AIO is not connected, so nothing was changed.';
 const _noReasonGiven = 'It could not be done.';
+const outboxNotSavedReason = 'The outbox could not be saved on this device; waiting items are lost if AIO closes.';
 
 /// The client's side of the link: the apps, the screens it keeps open with their copies,
-/// where the user is, and the actions waiting for a result.
+/// where the user is, the actions waiting for a result, and the outbox of queueable ones.
 class ClientSession extends ChangeNotifier {
-  ClientSession({required this.link, required this.newActionId}) {
+  ClientSession({required this.link, required this.newActionId, OutboxStore? outboxStore, DateTime Function()? now})
+    : now = now ?? DateTime.now {
+    outbox = Outbox(outboxStore ?? MemoryOutboxStore(), onSaveFailed: _outboxNotSaved);
     _messages = link.messages.listen(_receive);
   }
 
@@ -24,6 +32,16 @@ class ClientSession extends ChangeNotifier {
 
   /// Makes the id of each action (UUIDv7), kept outside so tests can name them.
   final String Function() newActionId;
+
+  /// Kept outside so tests can move time past the outbox's 24 hours.
+  final DateTime Function() now;
+
+  /// Queueable actions until their result: made while the link was down or AIO locked,
+  /// or sent and not answered yet (SPEC 7.3).
+  late final Outbox outbox;
+
+  /// Set while stale outbox items wait for the user's yes, asked once per connection.
+  String? staleQuestion;
 
   final navigation = Navigation();
   late final StreamSubscription<Object> _messages;
@@ -46,6 +64,8 @@ class ClientSession extends ChangeNotifier {
 
   void showHome() => _navigate(navigation.showHome);
 
+  void showDevices() => _navigate(navigation.showDevices);
+
   void showApp(AppEntry app) => _navigate(() => navigation.showApp(app.name, start: app.start));
 
   /// Runs what an element's event names, its params already resolved: `navigate` and
@@ -62,6 +82,59 @@ class ClientSession extends ChangeNotifier {
   }
 
   void goBack() => _navigate(navigation.pop);
+
+  /// Reads the outbox an earlier run left; call once before the link starts.
+  Future<void> loadOutbox() async {
+    await outbox.load();
+    notifyListeners();
+  }
+
+  /// The user's answer to [staleQuestion].
+  void answerStaleQuestion({required bool send}) {
+    final held = outbox.held(now());
+    staleQuestion = null;
+    if (send) {
+      outbox.agree(held.map((item) => item.id));
+      held.forEach(_sendItem);
+    }
+    notifyListeners();
+  }
+
+  /// Sends one stale item the user kept back.
+  void sendNow(String id) {
+    final item = outbox[id];
+    if (item == null) return;
+    outbox.agree([id]);
+    _sendItem(item);
+    notifyListeners();
+  }
+
+  /// Opens the screen an unsure item came from, where the user can see whether it went.
+  void checkItem(String id) {
+    final item = outbox[id];
+    final app = item == null ? null : _appOf(item.screen);
+    if (item == null || app == null) return;
+    _navigate(() => navigation.push(app.name, item.screen, start: app.start, above: app.start));
+  }
+
+  /// Sends an unsure item again as a new action, with a new id (SPEC 7.2).
+  void sendAgain(String id) {
+    final item = outbox.remove(id);
+    if (item == null) return;
+    final again = item.again(id: newActionId(), now: now());
+    outbox.add(again);
+    _sendItem(again);
+    notifyListeners();
+  }
+
+  /// Lets an unsure item go: the user has seen that it went, or does not want it.
+  void dismissItem(String id) {
+    outbox.remove(id);
+    notifyListeners();
+  }
+
+  /// The title of the app an outbox item belongs to, for the outbox's lines.
+  String appTitleOf(OutboxItem item) => _appOf(item.screen)?.title ?? item.action;
 
   /// A Header's or Breadcrumbs' earlier place: the trail ends at the screen before the
   /// open one, so place [index] of [trailLength] is that many screens down the stack.
@@ -140,6 +213,14 @@ class ClientSession extends ChangeNotifier {
         debugPrint('session: "${call.action}" shows no instant result: $failure');
       }
     }
+    if (call.queueable) {
+      final item = OutboxItem(id: id, screen: screen, action: call.action, params: call.params, madeAt: now());
+      outbox.add(item);
+      // Not connected, it waits in the outbox for the link to come back.
+      _sendItem(item);
+      notifyListeners();
+      return;
+    }
     final message = ActionMessage(action: call.action, id: id, params: call.params, screen: screen).toJson()
       ..remove('base');
     if (!link.send('action', message)) {
@@ -165,12 +246,15 @@ class ClientSession extends ChangeNotifier {
         _receivePatch(message);
       case ResultMessage():
         _receiveResult(message);
+      case NeedsUserMessage():
+        _showToast(needsUserText(message, apps));
     }
     notifyListeners();
   }
 
   /// After a reconnect the runner knows nothing of this client: open every held screen
-  /// again and repeat every unanswered action under its own id.
+  /// again, repeat every unanswered action under its own id, and send the outbox, asking
+  /// first about anything older than a day.
   void _reopen() {
     for (final screen in _holders.keys) {
       link.send('open', OpenMessage(screen: screen).toJson());
@@ -178,6 +262,22 @@ class ClientSession extends ChangeNotifier {
     for (final action in _unanswered.values) {
       link.send('action', action);
     }
+    outbox.forgetAgreement();
+    final moment = now();
+    outbox.due(moment).forEach(_sendItem);
+    final held = outbox.held(moment);
+    staleQuestion = held.isEmpty
+        ? null
+        : staleItemsQuestion(held.length, held.map((item) => item.madeAt).reduce(_earlier), moment);
+  }
+
+  static DateTime _earlier(DateTime one, DateTime other) => one.isBefore(other) ? one : other;
+
+  bool _sendItem(OutboxItem item) => link.send('action', item.toMessage());
+
+  void _outboxNotSaved(Object error) {
+    debugPrint('session: the outbox could not be saved (${error.runtimeType})');
+    _showToast(outboxNotSavedReason);
   }
 
   void _receiveApps(List<AppEntry> received) {
@@ -206,11 +306,30 @@ class ClientSession extends ChangeNotifier {
   }
 
   void _receiveResult(ResultMessage result) {
+    if (outbox[result.id] != null) {
+      _receiveOutboxResult(result);
+      return;
+    }
     final sent = _unanswered.remove(result.id);
     if (sent == null) return;
     _screens[sent['screen']]?.dropWaiting(result.id);
     if (result.status == ActionStatus.REFUSED || result.status == ActionStatus.FAILED) {
       _showToast(result.reason ?? _noReasonGiven);
+    }
+  }
+
+  /// Done or refused, an item leaves the outbox; unsure, it stays for the user to decide.
+  void _receiveOutboxResult(ResultMessage result) {
+    final item = outbox[result.id]!;
+    _screens[item.screen]?.dropWaiting(result.id);
+    switch (result.status) {
+      case ActionStatus.UNKNOWN:
+        outbox.markUnknown(result.id);
+      case ActionStatus.REFUSED || ActionStatus.FAILED:
+        outbox.remove(result.id);
+        _showToast(result.reason ?? _noReasonGiven);
+      case ActionStatus.DONE:
+        outbox.remove(result.id);
     }
   }
 

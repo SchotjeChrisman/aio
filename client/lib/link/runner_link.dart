@@ -164,6 +164,7 @@ Object? decodeRunnerMessage(String frame) {
       'screen' => ScreenMessage.fromJson(json),
       'patch' => PatchMessage.fromJson(json),
       'result' => ResultMessage.fromJson(json),
+      'needs_user' => NeedsUserMessage.fromJson(json),
       _ => null,
     };
     if (message == null) debugPrint('runner link: ignored a message of unknown type "$type"');

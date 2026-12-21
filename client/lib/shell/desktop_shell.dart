@@ -5,6 +5,7 @@ import '../components/feedback/notice.dart';
 import '../components/feedback/toast.dart';
 import '../design/tokens.g.dart';
 import '../link/runner_link.dart';
+import '../outbox/outbox_panel.dart';
 import '../protocol/catalog.g.dart';
 import '../screen/screen_view.dart';
 import '../session/client_session.dart';
@@ -22,11 +23,20 @@ const twoPaneMinWidth = 960.0;
 /// The desktop: the sidebar, and beside it the open app, or Home. While the link is down
 /// the last screens stay readable under a notice that they may be out of date.
 class DesktopShell extends StatelessWidget {
-  const DesktopShell({super.key, required this.session, required this.phase, required this.onRetry});
+  const DesktopShell({
+    super.key,
+    required this.session,
+    required this.phase,
+    required this.onRetry,
+    required this.devicesPlace,
+  });
 
   final ClientSession session;
   final LinkPhase phase;
   final VoidCallback onRetry;
+
+  /// Draws the client's own Devices place.
+  final WidgetBuilder devicesPlace;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +44,7 @@ class DesktopShell extends StatelessWidget {
       listenable: session,
       builder: (context, _) {
         final toast = session.toast;
+        final staleQuestion = session.staleQuestion;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -45,6 +56,11 @@ class DesktopShell extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (phase != LinkPhase.connected) _OfflineNotice(phase: phase, onRetry: onRetry),
+                      OutboxPanel(
+                        session: session,
+                        isConnected: phase == LinkPhase.connected,
+                        margin: const EdgeInsets.fromLTRB(AioSpace.s24, AioSpace.s12, AioSpace.s24, 0),
+                      ),
                       Expanded(child: _openApp(context)),
                     ],
                   ),
@@ -57,6 +73,8 @@ class DesktopShell extends StatelessWidget {
                         child: SizedBox(width: _toastWidth, child: AioToast(ToastProps(text: toast))),
                       ),
                     ),
+                  if (staleQuestion != null && phase == LinkPhase.connected)
+                    Positioned.fill(child: StaleItemsQuestion(session: session, question: staleQuestion)),
                 ],
               ),
             ),
@@ -67,6 +85,7 @@ class DesktopShell extends StatelessWidget {
   }
 
   Widget _openApp(BuildContext context) {
+    if (session.navigation.isOnDevices) return devicesPlace(context);
     final stack = session.navigation.openStack;
     if (stack.isEmpty) return const HomeScreen();
     if (MediaQuery.sizeOf(context).width >= twoPaneMinWidth) return AppPanes(session: session, stack: stack);

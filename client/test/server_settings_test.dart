@@ -17,10 +17,15 @@ void main() {
       expect(parseServer('aio:65535'), 'aio:65535');
     });
 
+    test("takes a host alone as the runner's port 8443", () {
+      expect(parseServer('aio.dev.internal'), 'aio.dev.internal:8443');
+      expect(parseServer('100.64.0.7'), '100.64.0.7:8443');
+      expect(parseServer('[fd00::7]'), '[fd00::7]:8443');
+    });
+
     test('refuses anything else', () {
       for (final typed in [
         '',
-        'aio.dev.internal',
         ':8443',
         'aio:',
         'aio:0',
@@ -36,24 +41,6 @@ void main() {
       ]) {
         expect(parseServer(typed), isNull, reason: typed);
       }
-    });
-  });
-
-  group('parseFingerprint', () {
-    test('keeps 64 hex characters as lower case, dropping spaces and colons', () {
-      expect(parseFingerprint(_fingerprint), _fingerprint);
-      final openssl = [
-        for (var at = 0; at < _fingerprint.length; at += 2) _fingerprint.substring(at, at + 2).toUpperCase(),
-      ].join(':');
-      expect(parseFingerprint(openssl), _fingerprint);
-      expect(parseFingerprint(' ${_fingerprint.substring(0, 32)}\n ${_fingerprint.substring(32)} '), _fingerprint);
-    });
-
-    test('refuses a wrong length or a character that is not hex', () {
-      expect(parseFingerprint(_fingerprint.substring(1)), isNull);
-      expect(parseFingerprint('${_fingerprint}0'), isNull);
-      expect(parseFingerprint('g${_fingerprint.substring(1)}'), isNull);
-      expect(parseFingerprint(''), isNull);
     });
   });
 

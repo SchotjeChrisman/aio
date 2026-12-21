@@ -101,6 +101,7 @@ void runCall(ClientSession session, String screen, ActionCall call, {Object? ite
       action: call.action,
       params: resolveBound(call.params, now) as Map<String, dynamic>,
       optimistic: resolveBound(call.optimistic, now) as List<Object?>,
+      queueable: call.queueable,
     ),
   );
 }

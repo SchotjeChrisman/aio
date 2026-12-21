@@ -1567,9 +1567,20 @@ class TextFieldProps {
   final String? help;
   final String label;
   final String? placeholder;
+
+  ///Hides what is typed, for a password a connector asks for (SPEC 8.6).
+  final bool? secret;
   final String value;
 
-  TextFieldProps({this.disabled, this.error, this.help, required this.label, this.placeholder, required this.value});
+  TextFieldProps({
+    this.disabled,
+    this.error,
+    this.help,
+    required this.label,
+    this.placeholder,
+    this.secret,
+    required this.value,
+  });
 
   factory TextFieldProps.fromJson(Map<String, dynamic> json) => TextFieldProps(
     disabled: json["disabled"],
@@ -1577,6 +1588,7 @@ class TextFieldProps {
     help: json["help"],
     label: json["label"],
     placeholder: json["placeholder"],
+    secret: json["secret"],
     value: json["value"],
   );
 
@@ -1586,6 +1598,7 @@ class TextFieldProps {
     "help": help,
     "label": label,
     "placeholder": placeholder,
+    "secret": secret,
     "value": value,
   };
 }
