@@ -34,6 +34,7 @@ pub fn declaration() -> ActionDeclaration {
             "additionalProperties": false
         }),
         describe: None,
+        secret: false,
     }
 }
 

@@ -1,8 +1,8 @@
 //! Writes `protocol.schema.json`, from which the client's Dart types are generated.
 
 use aio_protocol::link::{
-    ActionMessage, AppsMessage, CloseMessage, HelloMessage, OpenMessage, PatchMessage, ResultMessage,
-    ScreenMessage, WelcomeMessage,
+    ActionMessage, AppsMessage, CloseMessage, HelloMessage, NeedsUserMessage, OpenMessage, PatchMessage,
+    ResultMessage, ScreenMessage, WelcomeMessage,
 };
 use aio_protocol::screen::ScreenDocument;
 use schemars::JsonSchema;
@@ -23,6 +23,7 @@ struct ClientTypes {
     screen_message: ScreenMessage,
     patch: PatchMessage,
     result: ResultMessage,
+    needs_user: NeedsUserMessage,
 }
 
 fn main() {

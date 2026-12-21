@@ -37,5 +37,6 @@ pub fn call(action: &str, params: impl IntoIterator<Item = (&'static str, Value)
         action: action.to_string(),
         params: params.into_iter().map(|(name, value)| (name.to_string(), value)).collect(),
         optimistic: Vec::new(),
+        queueable: false,
     }
 }

@@ -5,12 +5,21 @@ mod support;
 
 use std::time::{Duration, Instant};
 
+use aio_protocol::catalog::Badge;
 use aio_protocol::envelope::{EnvelopeKind, ErrorCode, PROTOCOL_VERSION, RUNNER};
-use aio_protocol::link::{ActionMessage, ActionStatus, ClientMessage, CloseMessage, OpenMessage, RunnerMessage};
+use aio_protocol::link::{
+    ActionMessage, ActionStatus, AppsMessage, ClientMessage, CloseMessage, OpenMessage, RunnerMessage,
+};
 use aio_protocol::process::{ActionOutcome, ActionRequest};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use support::*;
+
+// Action ids are lower-case UUIDv7s (SPEC 4); the runner refuses anything else.
+const SAME_ID: &str = "0193f1e0-0000-7000-8000-000000000001";
+const SLOW_ID: &str = "0193f1e0-0000-7000-8000-000000000002";
+const CRASH_ID: &str = "0193f1e0-0000-7000-8000-000000000003";
+const SECRET_ID: &str = "0193f1e0-0000-7000-8000-000000000004";
 
 fn action(id: &str) -> ClientMessage {
     ClientMessage::Action(ActionMessage {
@@ -87,6 +96,39 @@ async fn a_process_gets_only_its_own_secrets() {
     assert_eq!(response.body, None);
     let id = mail.request(RUNNER, "secret.get", json!({"key": "own"})).await;
     assert_eq!(mail.response_to(&id).await.body, Some(json!({"value": 1})));
+}
+
+#[tokio::test]
+async fn a_process_puts_only_its_own_secrets() {
+    let world = World::new();
+    world.write_keychain(json!({"conn-proton": {"kept": 1}, "app-mail": {"imap_password": "mine"}}));
+    let mail = world.add_process("app-mail", "app", "mail");
+    let proton = world.add_process("conn-proton", "connector", "mail");
+    let _runner = world.start_runner().await;
+    let (mut mail, mut proton) = (mail.accept().await, proton.accept().await);
+    mail.register(app_registration("app-mail", vec![])).await;
+    proton.register(connector_registration("conn-proton")).await;
+
+    let id = proton.request(RUNNER, "secret.put", json!({"key": "imap_password", "value": "bridge-pw"})).await;
+    let response = proton.response_to(&id).await;
+    assert!(response.error.is_none(), "{:?}", response.error);
+    let id = proton.request(RUNNER, "secret.get", json!({"key": "imap_password"})).await;
+    assert_eq!(proton.response_to(&id).await.body, Some(json!({"value": "bridge-pw"})));
+    let id = mail.request(RUNNER, "secret.get", json!({"key": "imap_password"})).await;
+    assert_eq!(mail.response_to(&id).await.body, Some(json!({"value": "mine"})), "another's entry is untouched");
+
+    let for_another = mail
+        .request(RUNNER, "secret.put", json!({"process": "conn-proton", "key": "imap_password", "value": "x"}))
+        .await;
+    assert_eq!(mail.response_to(&for_another).await.error.unwrap().code, ErrorCode::Invalid);
+    let empty_key = mail.request(RUNNER, "secret.put", json!({"key": "", "value": "x"})).await;
+    assert_eq!(mail.response_to(&empty_key).await.error.unwrap().code, ErrorCode::Invalid);
+
+    let keychain: Value = serde_json::from_slice(&std::fs::read(world.data.join("keychain.json")).unwrap()).unwrap();
+    assert_eq!(
+        keychain,
+        json!({"conn-proton": {"kept": 1, "imap_password": "bridge-pw"}, "app-mail": {"imap_password": "mine"}})
+    );
 }
 
 #[tokio::test]
@@ -182,6 +224,26 @@ async fn screens_are_opened_once_patched_for_every_viewer_and_closed_with_the_la
 }
 
 #[tokio::test]
+async fn an_action_id_that_is_not_a_lower_case_uuid_v7_is_refused_unforwarded() {
+    let world = World::new();
+    let device = world.device("desktop");
+    world.write_devices(&[(&device, "active")]);
+    let mail = world.add_process("app-mail", "app", "mail");
+    let runner = world.start_runner().await;
+    let mut mail = mail.accept().await;
+    mail.register(app_registration("app-mail", vec![change_action("mail.mark_read", 30)])).await;
+    let (mut client, _) = TestClient::greeted(runner.listen, &device).await;
+
+    let upper_case = SAME_ID.to_uppercase();
+    let version_4 = "0193f1e0-0000-4000-8000-000000000001";
+    for id in [upper_case.as_str(), version_4, "a-1"] {
+        client.send(&action(id)).await.unwrap();
+        assert_eq!(result_of(client.recv().await.unwrap()), (id.to_string(), ActionStatus::Refused));
+    }
+    mail.expect_quiet().await;
+}
+
+#[tokio::test]
 async fn one_action_id_from_two_connections_is_forwarded_once() {
     let world = World::new();
     let device = world.device("desktop");
@@ -193,21 +255,21 @@ async fn one_action_id_from_two_connections_is_forwarded_once() {
     let (mut first, _) = TestClient::greeted(runner.listen, &device).await;
     let (mut second, _) = TestClient::greeted(runner.listen, &device).await;
 
-    let same_id = action("a-1");
+    let same_id = action(SAME_ID);
     let (sent_first, sent_second) = tokio::join!(first.send(&same_id), second.send(&same_id));
     sent_first.unwrap();
     sent_second.unwrap();
     let forwarded = mail.expect_request("action").await;
     let request: ActionRequest = serde_json::from_value(forwarded.body.clone().unwrap()).unwrap();
-    assert_eq!((request.id.as_str(), request.action.as_str(), request.base), ("a-1", "mail.mark_read", Some(1)));
+    assert_eq!((request.id.as_str(), request.action.as_str(), request.base), (SAME_ID, "mail.mark_read", Some(1)));
     mail.expect_quiet().await;
 
     mail.answer(&forwarded, json!(ActionOutcome { status: ActionStatus::Done, reason: None })).await;
-    assert_eq!(result_of(first.recv().await.unwrap()), ("a-1".into(), ActionStatus::Done));
-    assert_eq!(result_of(second.recv().await.unwrap()), ("a-1".into(), ActionStatus::Done));
+    assert_eq!(result_of(first.recv().await.unwrap()), (SAME_ID.into(), ActionStatus::Done));
+    assert_eq!(result_of(second.recv().await.unwrap()), (SAME_ID.into(), ActionStatus::Done));
 
-    first.send(&action("a-1")).await.unwrap();
-    assert_eq!(result_of(first.recv().await.unwrap()), ("a-1".into(), ActionStatus::Done));
+    first.send(&action(SAME_ID)).await.unwrap();
+    assert_eq!(result_of(first.recv().await.unwrap()), (SAME_ID.into(), ActionStatus::Done));
     mail.expect_quiet().await;
 }
 
@@ -222,9 +284,9 @@ async fn a_change_that_times_out_is_unknown() {
     mail.register(app_registration("app-mail", vec![change_action("mail.mark_read", 1)])).await;
     let (mut client, _) = TestClient::greeted(runner.listen, &device).await;
 
-    client.send(&action("slow")).await.unwrap();
+    client.send(&action(SLOW_ID)).await.unwrap();
     mail.expect_request("action").await;
-    assert_eq!(result_of(client.recv().await.unwrap()), ("slow".into(), ActionStatus::Unknown));
+    assert_eq!(result_of(client.recv().await.unwrap()), (SLOW_ID.into(), ActionStatus::Unknown));
 }
 
 #[tokio::test]
@@ -237,7 +299,7 @@ async fn an_unfinished_action_is_forwarded_again_after_a_runner_restart() {
     let mut mail = slot.accept().await;
     mail.register(app_registration("app-mail", vec![change_action("mail.mark_read", 30)])).await;
     let (mut client, _) = TestClient::greeted(runner.listen, &device).await;
-    client.send(&action("crash-1")).await.unwrap();
+    client.send(&action(CRASH_ID)).await.unwrap();
     mail.expect_request("action").await;
 
     runner.kill().await;
@@ -247,13 +309,13 @@ async fn an_unfinished_action_is_forwarded_again_after_a_runner_restart() {
     mail.register(app_registration("app-mail", vec![change_action("mail.mark_read", 30)])).await;
     let replayed = mail.expect_request("action").await;
     let request: ActionRequest = serde_json::from_value(replayed.body.clone().unwrap()).unwrap();
-    assert_eq!(request.id, "crash-1");
+    assert_eq!(request.id, CRASH_ID);
 
     let (mut client, _) = TestClient::greeted(runner.listen, &device).await;
-    client.send(&action("crash-1")).await.unwrap();
+    client.send(&action(CRASH_ID)).await.unwrap();
     client.expect_quiet().await;
     mail.answer(&replayed, json!(ActionOutcome { status: ActionStatus::Done, reason: None })).await;
-    assert_eq!(result_of(client.recv().await.unwrap()), ("crash-1".into(), ActionStatus::Done));
+    assert_eq!(result_of(client.recv().await.unwrap()), (CRASH_ID.into(), ActionStatus::Done));
     mail.expect_quiet().await;
 }
 
@@ -302,4 +364,154 @@ async fn a_process_that_sends_a_line_over_16_mib_is_restarted() {
     mail.expect_closed().await;
     let mut restarted = slot.accept().await;
     restarted.register(app_registration("app-mail", vec![])).await;
+}
+
+fn sign_in(id: &str) -> ClientMessage {
+    ClientMessage::Action(ActionMessage {
+        id: id.into(),
+        screen: "mail/inbox".into(),
+        action: "mail.sign_in".into(),
+        params: [("answers".to_string(), json!({"password": "correct-horse-battery"}))].into(),
+        base: None,
+    })
+}
+
+fn secret_action(name: &str) -> aio_protocol::process::ActionDeclaration {
+    aio_protocol::process::ActionDeclaration { secret: true, ..change_action(name, 30) }
+}
+
+/// Every file of the runner's own folder, actions.sqlite's WAL included, as one string.
+fn runner_files(world: &World) -> String {
+    std::fs::read_dir(world.data.join("runner"))
+        .unwrap()
+        .map(|entry| String::from_utf8_lossy(&std::fs::read(entry.unwrap().path()).unwrap()).into_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_secret_action_keeps_no_params_and_is_unknown_after_a_restart() {
+    let world = World::new();
+    let device = world.device("desktop");
+    world.write_devices(&[(&device, "active")]);
+    let slot = world.add_process("app-mail", "app", "mail");
+    let runner = world.start_runner().await;
+    let mut mail = slot.accept().await;
+    mail.register(app_registration("app-mail", vec![secret_action("mail.sign_in")])).await;
+    let (mut client, _) = TestClient::greeted(runner.listen, &device).await;
+
+    client.send(&sign_in(SECRET_ID)).await.unwrap();
+    let forwarded = mail.expect_request("action").await;
+    let request: ActionRequest = serde_json::from_value(forwarded.body.unwrap()).unwrap();
+    assert_eq!(request.params["answers"], json!({"password": "correct-horse-battery"}), "the app gets the params");
+    assert!(runner_files(&world).contains(SECRET_ID), "the id is stored");
+    assert!(!runner_files(&world).contains("correct-horse-battery"), "the params are not");
+
+    runner.kill().await;
+    mail.expect_closed().await;
+    let runner = world.start_runner().await;
+    let mut mail = slot.accept().await;
+    mail.register(app_registration("app-mail", vec![secret_action("mail.sign_in")])).await;
+    mail.expect_quiet().await;
+    let (mut client, _) = TestClient::greeted(runner.listen, &device).await;
+    client.send(&sign_in(SECRET_ID)).await.unwrap();
+    assert_eq!(result_of(client.recv().await.unwrap()), (SECRET_ID.into(), ActionStatus::Unknown));
+    mail.expect_quiet().await;
+    assert!(!runner_files(&world).contains("correct-horse-battery"));
+}
+
+#[tokio::test]
+async fn run_ready_appears_once_every_process_registered() {
+    let world = World::new();
+    let ready = world.data.join("run/ready");
+    std::fs::create_dir_all(ready.parent().unwrap()).unwrap();
+    std::fs::write(&ready, "stale").unwrap();
+    let mail = world.add_process("app-mail", "app", "mail");
+    let proton = world.add_process("conn-proton", "connector", "mail");
+    let _runner = world.start_runner().await;
+    let (mut mail, mut proton) = (mail.accept().await, proton.accept().await);
+    assert!(!ready.exists(), "a stale run/ready is removed at start");
+
+    mail.register(app_registration("app-mail", vec![])).await;
+    tokio::time::sleep(QUIET).await;
+    assert!(!ready.exists(), "conn-proton has not registered yet");
+    proton.register(connector_registration("conn-proton")).await;
+    let content = wait_for_file(&ready).await;
+    assert_eq!(serde_json::from_slice::<Value>(&content).unwrap(), json!({"failed": []}));
+}
+
+#[tokio::test]
+async fn run_ready_names_a_process_that_crashed_three_times_before_registering() {
+    let world = World::new();
+    let ready = world.data.join("run/ready");
+    let mail = world.add_process("app-mail", "app", "mail");
+    let broken = world.add_process("conn-proton", "connector", "mail");
+    let _runner = world.start_runner().await;
+    let mut mail = mail.accept().await;
+    mail.register(app_registration("app-mail", vec![])).await;
+
+    for crash in 1..=3 {
+        drop(broken.accept().await);
+        if crash < 3 {
+            tokio::time::sleep(QUIET).await;
+            assert!(!ready.exists(), "after {crash} crashes");
+        }
+    }
+    let content = wait_for_file(&ready).await;
+    assert_eq!(serde_json::from_slice::<Value>(&content).unwrap(), json!({"failed": ["conn-proton"]}));
+}
+
+async fn wait_for_file(file: &std::path::Path) -> Vec<u8> {
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        if let Ok(content) = std::fs::read(file) {
+            return content;
+        }
+        assert!(Instant::now() < deadline, "{} did not appear", file.display());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+fn badges(apps: &AppsMessage) -> Vec<(String, Option<Badge>)> {
+    apps.apps.iter().map(|app| (app.name.clone(), app.badge)).collect()
+}
+
+#[tokio::test]
+async fn a_step_the_user_must_take_notifies_once_and_badges_the_app_until_linked() {
+    let world = World::new();
+    let device = world.device("desktop");
+    world.write_devices(&[(&device, "active")]);
+    let mail = world.add_process("app-mail", "app", "mail");
+    let proton = world.add_process("conn-proton", "connector", "mail");
+    let runner = world.start_runner().await;
+    let (mut mail, mut proton) = (mail.accept().await, proton.accept().await);
+    mail.register(app_registration("app-mail", vec![])).await;
+    proton.register(connector_registration("conn-proton")).await;
+    let (mut client, apps) = TestClient::greeted(runner.listen, &device).await;
+    assert_eq!(badges(&apps), [("app-mail".to_string(), None)]);
+
+    let login = json!({"kind": "login", "fields": [{"name": "password", "label": "Password", "secret": true}]});
+    let needs = json!({"account": "me@example.org", "step": login});
+    proton.event("", "needs_user", needs.clone()).await;
+    assert_eq!(mail.recv().await.message, "needs_user", "the app still gets the event");
+    let RunnerMessage::NeedsUser(message) = client.recv().await.unwrap() else { panic!("expected needs_user") };
+    assert_eq!((message.app.as_str(), message.account.as_str(), &message.step), ("app-mail", "me@example.org", &login));
+    let RunnerMessage::Apps(apps) = client.recv().await.unwrap() else { panic!("expected apps") };
+    assert_eq!(badges(&apps), [("app-mail".to_string(), Some(Badge::Due))]);
+
+    proton.event("", "needs_user", json!({"account": "me@example.org", "step": login, "problem": "Wrong"})).await;
+    mail.recv().await;
+    client.expect_quiet().await;
+
+    let (mut later, apps) = TestClient::greeted(runner.listen, &device).await;
+    assert_eq!(badges(&apps), [("app-mail".to_string(), Some(Badge::Due))], "a client that connects later sees it");
+
+    let link =
+        mail.request("conn-proton", "link", json!({"account": "me@example.org", "answers": {"password": "pw"}})).await;
+    let request = proton.expect_request("link").await;
+    proton.answer(&request, json!({})).await;
+    assert!(mail.response_to(&link).await.error.is_none());
+    for client in [&mut client, &mut later] {
+        let RunnerMessage::Apps(apps) = client.recv().await.unwrap() else { panic!("expected apps") };
+        assert_eq!(badges(&apps), [("app-mail".to_string(), None)]);
+    }
 }

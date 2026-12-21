@@ -1,11 +1,12 @@
 //! Actions from clients, applied once (SPEC 7.2, Rule 5): recorded before they are
 //! forwarded to the screen's app, and every arrival of an id gets the one stored result.
+//! A secret action (SPEC 5.3) is recorded without its params.
 
 use std::collections::{HashMap, HashSet};
 
 use aio_protocol::envelope::{Envelope, RUNNER};
 use aio_protocol::link::{ActionMessage, ActionStatus, ResultMessage, RunnerMessage};
-use aio_protocol::process::{ActionRequest, Effect};
+use aio_protocol::process::{ActionDeclaration, ActionRequest, Effect};
 use serde_json::json;
 
 use super::routing::{PendingKey, PendingRequest};
@@ -64,7 +65,20 @@ impl ActionsInFlight {
 
 impl Hub {
     pub(super) fn receive_action(&mut self, connection: ConnectionId, message: ActionMessage) {
-        match self.actions.store.receive(&message, now_ms()) {
+        // Ids are compared as text, so "ABC…" and "abc…" would apply one action twice (Rule 5).
+        if !is_canonical_uuid_v7(&message.id) {
+            let result = ResultMessage {
+                id: message.id,
+                status: ActionStatus::Refused,
+                reason: Some("an action id is a lower-case UUIDv7".into()),
+            };
+            return self.send_to_client(connection, RunnerMessage::Result(result));
+        }
+        // An action of an app that has not registered yet is refused right after it is
+        // recorded; its params may still be a secret, so they are not kept either.
+        let declaration = self.declaration_of(&app_of(&message.screen), &message.action);
+        let is_secret = declaration.is_none_or(|declared| declared.secret);
+        match self.actions.store.receive(&message, is_secret, now_ms()) {
             Err(error) => {
                 eprintln!("aio-runner: cannot record action {}: {error}", message.id);
                 let result = ResultMessage {
@@ -103,17 +117,23 @@ impl Hub {
         }
     }
 
+    /// The declaration of `action` from `app`'s last registration, kept while it restarts.
+    fn declaration_of(&self, app: &str, action: &str) -> Option<ActionDeclaration> {
+        let registration = self.processes.get(app)?.registration.as_ref()?.app.as_ref()?;
+        registration.actions.iter().find(|declared| declared.name == action).cloned()
+    }
+
+    fn has_registered(&self, app: &str) -> bool {
+        self.processes.get(app).is_some_and(|entry| entry.registration.is_some())
+    }
+
     fn forward_action(&mut self, action: StoredAction) {
         let app = app_of(&action.screen);
-        let declared = self
-            .processes
-            .get(&app)
-            .and_then(|entry| entry.registration.as_ref())
-            .and_then(|registration| registration.app.as_ref())
-            .map(|registration| registration.actions.iter().find(|declared| declared.name == action.action).cloned());
-        let declaration = match declared {
-            Some(Some(declaration)) if self.is_up(&app) => declaration,
-            Some(None) => return self.finish_action(&action.id, ActionStatus::Refused, "no such action"),
+        let declaration = match self.declaration_of(&app, &action.action) {
+            Some(declaration) if self.is_up(&app) => declaration,
+            None if self.has_registered(&app) => {
+                return self.finish_action(&action.id, ActionStatus::Refused, "no such action");
+            }
             _ => return self.finish_action(&action.id, ActionStatus::Failed, &format!("{app} is not running")),
         };
         if let Some(running) = self.actions.running.get_mut(&action.id) {
@@ -166,4 +186,8 @@ impl Hub {
             self.send_to_client(connection, RunnerMessage::Result(result.clone()));
         }
     }
+}
+
+fn is_canonical_uuid_v7(id: &str) -> bool {
+    uuid::Uuid::try_parse(id).is_ok_and(|uuid| uuid.get_version_num() == 7 && uuid.hyphenated().to_string() == id)
 }

@@ -5,6 +5,7 @@
 
 mod actions;
 mod clients;
+mod needs_user;
 mod processes;
 mod routing;
 
@@ -20,9 +21,11 @@ use tokio::sync::mpsc;
 use crate::BoxError;
 use crate::action_store::ActionStore;
 use crate::client_link::ConnectionId;
+use crate::readiness::Readiness;
 use crate::screens::ScreenTable;
 
 use self::actions::ActionsInFlight;
+use self::needs_user::WaitingSteps;
 use self::routing::{PendingKey, PendingRequest};
 
 #[derive(Debug)]
@@ -36,17 +39,24 @@ pub enum HubInput {
     FromClient { connection: ConnectionId, message: ClientMessage },
     ClientDisconnected { connection: ConnectionId },
     RequestExpired(PendingKey),
+    /// The supervisor started these processes at launch; `run/ready` waits for them.
+    ProcessesStarted { names: Vec<String> },
+    RegistrationDeadline,
 }
 
 pub struct Hub {
     /// For timers that come back as [`HubInput::RequestExpired`].
     inputs: mpsc::Sender<HubInput>,
     keychain_file: PathBuf,
+    /// `run/ready`, written once [`Readiness`] says so.
+    ready_file: PathBuf,
+    readiness: Readiness,
     processes: HashMap<String, ProcessEntry>,
     clients: HashMap<ConnectionId, ClientEntry>,
     pending: HashMap<PendingKey, PendingRequest>,
     screens: ScreenTable,
     actions: ActionsInFlight,
+    needs_user: WaitingSteps,
     /// The apps last sent to clients, to send them again only on a change.
     last_apps: Vec<AppEntry>,
 }
@@ -72,15 +82,23 @@ struct ClientEntry {
 }
 
 impl Hub {
-    pub fn new(store: ActionStore, keychain_file: PathBuf, inputs: mpsc::Sender<HubInput>) -> Result<Self, BoxError> {
+    pub fn new(
+        store: ActionStore,
+        keychain_file: PathBuf,
+        ready_file: PathBuf,
+        inputs: mpsc::Sender<HubInput>,
+    ) -> Result<Self, BoxError> {
         Ok(Self {
             inputs,
             keychain_file,
+            ready_file,
+            readiness: Readiness::default(),
             processes: HashMap::new(),
             clients: HashMap::new(),
             pending: HashMap::new(),
             screens: ScreenTable::default(),
             actions: ActionsInFlight::recover(store, now_ms())?,
+            needs_user: WaitingSteps::default(),
             last_apps: Vec::new(),
         })
     }
@@ -105,6 +123,11 @@ impl Hub {
             HubInput::FromClient { connection, message } => self.from_client(connection, message),
             HubInput::ClientDisconnected { connection } => self.drop_client(connection),
             HubInput::RequestExpired(key) => self.request_expired(key),
+            HubInput::ProcessesStarted { names } => self.processes_started(names),
+            HubInput::RegistrationDeadline => {
+                self.readiness.deadline_passed();
+                self.write_ready_if_ready();
+            }
         }
     }
 

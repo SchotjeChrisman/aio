@@ -79,6 +79,10 @@ pub struct ActionDeclaration {
     /// For a change: the read action that lays out its confirm card (SPEC 5.3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub describe: Option<String>,
+    /// Its params hold secrets (a password, a code): the runner keeps its id and result but
+    /// never its params, and never forwards it again after a restart (SPEC 5.3, 7.2).
+    #[serde(default)]
+    pub secret: bool,
 }
 
 pub const DEFAULT_ACTION_TIMEOUT: u32 = 30;
@@ -140,4 +144,26 @@ pub struct ActionOutcome {
     pub status: ActionStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+}
+
+/// One line of a confirm card's layout, as an action's `describe` gives it (SPEC 5.3): the
+/// runner reads the value at `param`, a JSON pointer into the stored params, and shows it
+/// under `label` drawn as `format`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct DescribeField {
+    pub param: String,
+    pub label: String,
+    pub format: DescribeFormat,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DescribeFormat {
+    Text,
+    /// Each full address, never a display name alone.
+    People,
+    Date,
+    Files,
+    /// Every element beneath the pointer.
+    List,
 }

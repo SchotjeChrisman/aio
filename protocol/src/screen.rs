@@ -42,6 +42,10 @@ pub struct ActionCall {
     /// until the result; a refused or failed result rolls them back (SPEC 7.4).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub optimistic: Vec<serde_json::Value>,
+    /// Copied from the action's declaration: the client may keep the call in its outbox
+    /// while the runner is out of reach (SPEC 7.3).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub queueable: bool,
 }
 
 /// A prop as an app writes it: the value itself, or a JSON pointer the client resolves.

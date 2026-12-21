@@ -55,6 +55,7 @@ pub async fn supervise(settings: Arc<Settings>, hub: mpsc::Sender<HubInput>) {
     };
     let mut running: HashMap<String, Supervised> = HashMap::new();
     let mut reported: HashMap<String, FolderIdentity> = HashMap::new();
+    let mut has_named_first_starts = false;
     loop {
         if let Some(found) = scan(&settings.processes_dir()) {
             let names: Vec<String> = running.keys().cloned().collect();
@@ -86,6 +87,12 @@ pub async fn supervise(settings: Arc<Settings>, hub: mpsc::Sender<HubInput>) {
                     }
                 }
             }
+            if !has_named_first_starts {
+                has_named_first_starts = true;
+                let names = running.keys().cloned().collect();
+                // The hub only goes away when the runner stops.
+                let _ = hub.send(HubInput::ProcessesStarted { names }).await;
+            }
         }
         tokio::time::sleep(SCAN_INTERVAL).await;
     }
@@ -113,6 +120,7 @@ fn start(
         socket: settings.run.join(format!("{name}.sock")),
         data,
         uid,
+        gid: settings.process_groups.get(name).copied(),
         manifest,
     };
     let (stop, stopped) = watch::channel(false);

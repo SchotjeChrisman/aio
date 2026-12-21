@@ -28,6 +28,7 @@ pub enum RunnerMessage {
     Screen(ScreenMessage),
     Patch(PatchMessage),
     Result(ResultMessage),
+    NeedsUser(NeedsUserMessage),
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, PartialEq)]
@@ -117,6 +118,17 @@ pub struct ResultMessage {
     pub status: ActionStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+}
+
+/// An account of `app` needs the user (SPEC 8.6): the client shows it as a notification;
+/// the app's own screen draws the step.
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, PartialEq)]
+pub struct NeedsUserMessage {
+    /// The app's process name.
+    pub app: String,
+    pub account: String,
+    /// The connector's step as it sent it (`kind` plus its fields).
+    pub step: Value,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, Debug, PartialEq, Eq)]

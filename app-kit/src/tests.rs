@@ -28,6 +28,7 @@ fn counter_app() -> App {
         timeout: 30,
         params: Value::Null,
         describe: None,
+        secret: false,
     };
     App::new("app-counter", "0.1.0", registration)
         .migrations(&MIGRATIONS)

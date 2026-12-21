@@ -29,7 +29,7 @@ pub fn settle(effect: Effect, ending: Ending, connector_crashed: bool) -> (Actio
         }
         Ending::Answered(outcome) => (outcome.status, outcome.reason),
         Ending::Error(error) => match error.code {
-            ErrorCode::Refused | ErrorCode::Invalid | ErrorCode::NotFound | ErrorCode::NeedsChris => {
+            ErrorCode::Refused | ErrorCode::Invalid | ErrorCode::NotFound | ErrorCode::NeedsUser => {
                 (ActionStatus::Refused, Some(error.message))
             }
             ErrorCode::Unavailable | ErrorCode::Timeout | ErrorCode::Internal => unsure(&error.message),

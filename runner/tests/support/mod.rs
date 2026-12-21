@@ -297,6 +297,7 @@ pub fn change_action(name: &str, timeout: u32) -> ActionDeclaration {
         timeout,
         params: json!({}),
         describe: None,
+        secret: false,
     }
 }
 

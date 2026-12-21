@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 
+use aio_protocol::connector::LINK;
 use aio_protocol::envelope::{Envelope, EnvelopeError, EnvelopeKind, ErrorCode, PROTOCOL_VERSION, RUNNER};
 use aio_protocol::process::{DEFAULT_ACTION_TIMEOUT, Manifest, ProcessKind, Register};
 use serde::Deserialize;
@@ -15,6 +16,7 @@ use crate::keychain;
 
 pub const REGISTER: &str = "register";
 const SECRET_GET: &str = "secret.get";
+const SECRET_PUT: &str = "secret.put";
 const SCREEN_UPDATE: &str = "screen.update";
 
 /// A request the runner waits on an answer for, by the process that must answer and the
@@ -27,14 +29,30 @@ pub struct PendingKey {
 
 pub enum PendingRequest {
     /// From another process; `request` is kept without its body to address the answer.
-    Process { request: Envelope },
+    /// For a `link` request, the account it links, to clear its waiting step (SPEC 8.6).
+    Process { request: Envelope, link_account: Option<String> },
     ScreenOpen { screen: String },
     Action { action_id: String },
+}
+
+/// The part of a `link` request the runner reads; the answers are passed on unread.
+#[derive(Deserialize)]
+struct LinkAccount {
+    account: String,
 }
 
 #[derive(Deserialize)]
 struct SecretRequest {
     key: String,
+}
+
+/// Unknown fields are refused, so a put that names another process fails loudly instead of
+/// landing under the sender's own name.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SecretPut {
+    key: String,
+    value: Value,
 }
 
 impl Hub {
@@ -69,6 +87,7 @@ impl Hub {
         match (envelope.kind, envelope.message.as_str()) {
             (EnvelopeKind::Request, REGISTER) => self.register(envelope),
             (EnvelopeKind::Request, SECRET_GET) => self.secret_get(envelope),
+            (EnvelopeKind::Request, SECRET_PUT) => self.secret_put(envelope),
             (EnvelopeKind::Event, SCREEN_UPDATE) => self.screen_update(envelope),
             (EnvelopeKind::Response, _) => self.runner_response(envelope),
             _ => self.refuse(&envelope, ErrorCode::NotFound, "the runner has no such message"),
@@ -91,6 +110,8 @@ impl Hub {
         entry.registration = Some(registration);
         self.respond(&envelope, Ok(json!({})));
         eprintln!("aio-runner: {} registered", envelope.from);
+        self.readiness.registered(&envelope.from);
+        self.write_ready_if_ready();
         if is_app {
             self.send_apps_if_changed();
             self.ask_for_waiting_screens(&envelope.from);
@@ -108,6 +129,24 @@ impl Hub {
             Err(error) => {
                 eprintln!("aio-runner: {error}");
                 Err(EnvelopeError::new(ErrorCode::Internal, "the keychain cannot be read"))
+            }
+        };
+        self.respond(&envelope, outcome);
+    }
+
+    fn secret_put(&mut self, envelope: Envelope) {
+        let Some(Ok(put)) = envelope.body.clone().map(serde_json::from_value::<SecretPut>) else {
+            return self.refuse(&envelope, ErrorCode::Invalid, "the body is not {key, value}");
+        };
+        if put.key.is_empty() {
+            return self.refuse(&envelope, ErrorCode::Invalid, "the key is empty");
+        }
+        // ponytail: the hub waits for the fsyncs; puts are rare (a sign-in, a link).
+        let outcome = match keychain::put_secret(&self.keychain_file, &envelope.from, &put.key, put.value) {
+            Ok(()) => Ok(json!({})),
+            Err(error) => {
+                eprintln!("aio-runner: {error}");
+                Err(EnvelopeError::new(ErrorCode::Internal, "the keychain cannot be written"))
             }
         };
         self.respond(&envelope, outcome);
@@ -144,7 +183,9 @@ impl Hub {
         if self.pending.contains_key(&key) {
             return self.refuse(&envelope, ErrorCode::Invalid, "a request with this id is open");
         }
-        self.pending.insert(key.clone(), PendingRequest::Process { request: Envelope { body: None, ..envelope.clone() } });
+        let link_account = link_account_of(&envelope);
+        let request = Envelope { body: None, ..envelope.clone() };
+        self.pending.insert(key.clone(), PendingRequest::Process { request, link_account });
         self.expire_after(key, DEFAULT_ACTION_TIMEOUT);
         let target = envelope.to.clone();
         self.deliver(&target, envelope);
@@ -156,12 +197,18 @@ impl Hub {
         };
         let answers_open_request = matches!(
             self.pending.get(&key),
-            Some(PendingRequest::Process { request }) if request.from == envelope.to
+            Some(PendingRequest::Process { request, .. }) if request.from == envelope.to
         );
         if !answers_open_request {
             return log_refused(&envelope, "answers no open request");
         }
-        self.pending.remove(&key);
+        let link_account = match self.pending.remove(&key) {
+            Some(PendingRequest::Process { link_account, .. }) => link_account,
+            _ => None,
+        };
+        if let Some(account) = link_account {
+            self.link_answered(&envelope.from, &account, &envelope);
+        }
         let requester = envelope.to.clone();
         self.deliver(&requester, envelope);
     }
@@ -182,7 +229,10 @@ impl Hub {
             return log_refused(&envelope, "the receiver is not running");
         }
         let receiver = envelope.to.clone();
-        self.deliver(&receiver, envelope);
+        self.deliver(&receiver, envelope.clone());
+        if sender.kind == ProcessKind::Connector {
+            self.connector_event_sent(&envelope, vec![receiver]);
+        }
     }
 
     /// A connector's event with `to` empty goes to every app it serves.
@@ -196,9 +246,10 @@ impl Hub {
             .filter(|(name, entry)| access::serves(sender, &entry.manifest) && self.is_up(name))
             .map(|(name, _)| name.clone())
             .collect();
-        for receiver in receivers {
-            self.deliver(&receiver, envelope.clone());
+        for receiver in &receivers {
+            self.deliver(receiver, envelope.clone());
         }
+        self.connector_event_sent(&envelope, receivers);
     }
 
     pub(super) fn request_expired(&mut self, key: PendingKey) {
@@ -206,7 +257,7 @@ impl Hub {
             return;
         };
         match pending {
-            PendingRequest::Process { request } => {
+            PendingRequest::Process { request, .. } => {
                 log_refused(&request, "timed out");
                 let message = format!("{} did not answer in time", key.target);
                 self.respond(&request, Err(EnvelopeError::new(ErrorCode::Timeout, message)));
@@ -223,12 +274,12 @@ impl Hub {
     pub(super) fn fail_requests_of(&mut self, name: &str) {
         let lost: Vec<(PendingKey, PendingRequest)> = self.pending.extract_if(|key, _| key.target == name).collect();
         self.pending
-            .retain(|_, pending| !matches!(pending, PendingRequest::Process { request } if request.from == name));
+            .retain(|_, pending| !matches!(pending, PendingRequest::Process { request, .. } if request.from == name));
         if self.processes.get(name).is_some_and(|entry| entry.manifest.kind == ProcessKind::Connector) {
             let waiting_apps: HashSet<String> = lost
                 .iter()
                 .filter_map(|(_, pending)| match pending {
-                    PendingRequest::Process { request } => Some(request.from.clone()),
+                    PendingRequest::Process { request, .. } => Some(request.from.clone()),
                     _ => None,
                 })
                 .collect();
@@ -236,7 +287,7 @@ impl Hub {
         }
         for (_, pending) in lost {
             match pending {
-                PendingRequest::Process { request } => {
+                PendingRequest::Process { request, .. } => {
                     self.respond(&request, Err(unavailable(format!("{name} stopped before answering"))))
                 }
                 PendingRequest::ScreenOpen { screen } => self.screens.ask_failed(&screen),
@@ -275,6 +326,15 @@ fn check_registration(manifest: &Manifest, registration: &Register) -> Result<()
         }
         _ => Ok(()),
     }
+}
+
+/// The account of a `link` request; None for any other request.
+fn link_account_of(request: &Envelope) -> Option<String> {
+    if request.message != LINK {
+        return None;
+    }
+    let body = request.body.clone()?;
+    serde_json::from_value::<LinkAccount>(body).ok().map(|link| link.account)
 }
 
 fn unavailable(message: String) -> EnvelopeError {

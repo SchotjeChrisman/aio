@@ -57,7 +57,7 @@ pub enum ErrorCode {
     Invalid,
     Unavailable,
     Timeout,
-    NeedsChris,
+    NeedsUser,
     Internal,
 }
 

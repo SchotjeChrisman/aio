@@ -42,6 +42,8 @@ pub struct ProcessSpec {
     pub data: PathBuf,
     /// Set when the runner runs as root.
     pub uid: Option<u32>,
+    /// The group it runs with, when not its own uid's (a socket folder shared by group).
+    pub gid: Option<u32>,
 }
 
 enum RunOutcome {
@@ -134,7 +136,7 @@ fn start(spec: &ProcessSpec) -> std::io::Result<(UnixListener, Child)> {
         .kill_on_drop(true);
     // std drops root's supplementary groups when a uid is set, so the process keeps none.
     if let Some(uid) = spec.uid {
-        command.uid(uid).gid(uid);
+        command.uid(uid).gid(spec.gid.unwrap_or(uid));
     }
     Ok((listener, command.spawn()?))
 }
