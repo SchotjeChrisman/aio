@@ -17,6 +17,7 @@ On the host (outside the volume, readable before unlock):
 | `/opt/aio-unlock/` | the unlock service binary and its settings | root |
 | `/var/lib/aio-unlock/attempts.json` | wrong-passphrase counter and last failure; reset on a successful unlock | root |
 | `/var/lib/aio-unlock/server.key` | the server's TLS private key (the user, 2026-12-17: it stays outside the volume, because the unlock service needs it before unlock) | root, mode 0600 |
+| `/run/aio-unlock/first-device-code.json` | a first-device code made on the console, until the running service takes it over; on tmpfs, so a code never reaches the host disk (the user, 2026-12-21: codes stay out of logs and files) | root, mode 0600 |
 | `/var/lib/aio-unlock/shared/` | `devices.json` (paired devices: name, certificate SHA-256 fingerprint, state, added), `failed.json` (failed unlock attempts while locked: device, time) and `server.crt` (the server's self-signed certificate, valid 20 years) | root, mode 0644 (nothing secret); the folder is bind-mounted read-only into the AIO container, so atomic replaces stay visible |
 | `/srv/aio/volume.img` | the LUKS2 image, a sparse file of 200 GB to start (spec choice) | root |
 
@@ -27,6 +28,7 @@ bind-mounted only where it belongs:
 |---|---|---|
 | `aio/` | uid 200000 (the AIO container's root) | the AIO container, as `/aio` |
 | `outside/bridge`, `outside/signal-cli`, `outside/radicale` | that container's mapped root (300000, 400000, 500000) | its own container only |
+| `bridge-socket/` | Bridge's gRPC socket, `grpcServerConfig.json` (port, TLS certificate, server token) and `imap-cert.pem`; uid 300000, group host gid 600001, mode 2770 (setgid, so the files Bridge makes in it take that group; spec choice); gid 600001 is mapped into both containers as gid 65536 | the Bridge container (`/run/bridge-socket`) and the AIO container (`conn-proton` only, by group: the runner starts it with that group through `--process-group conn-proton=<gid>`, set by the deployment, never by a manifest) |
 | `signal-socket/` | uid 400000, group host gid 600000, mode 0770 | the signal-cli container and the AIO container (5.2's `conn-signal` only, by group) |
 | `container-logs/` | root | none; conmon writes the containers' output here, read on the host only |
 
@@ -38,7 +40,7 @@ Inside `aio/`:
 | `runner/` | applied action ids, prepared actions, uid map, `server.key` (a copy the unlock service writes and chowns to uid 200000, mode 0600, at each unlock, for the runner's TLS) | runner |
 | `processes/` | one folder per app, connector, agent and search process (5.2), with `processes/.staging/` on the same file system for installs | runner |
 | `spool/<name>/` | files a process hands to the runner or gets from it (5.1) | that process and the runner |
-| `run/ready` | written by the runner when every process has registered or is marked failed (5.2); deleted by the unlock service after mount, before it starts the units | runner, read by the unlock service |
+| `run/ready` | written by the runner when every process has registered or is marked failed (5.2), as `{"failed": [names]}`; deleted by the unlock service after mount, before it starts the units, and by the runner when it starts | runner, read by the unlock service |
 | `run/failed.json` | the failed unlock attempts moved here at unlock, with the devices that have seen them | runner |
 | `apps/<name>/` | the app's copy (SQLite, WAL mode) | that app |
 | `connectors/<name>/` | the connector's state (cursors, linked-device keys, ids seen) | that connector |
@@ -61,13 +63,14 @@ Host traces (Rule 1): nothing of AIO's is written to the host outside `volume.im
   on the volume (Bridge's cache, whatsmeow's media, upload staging in `files/.staging/`) or
   a size-limited `Tmpfs=` in memory (`/tmp` and the JVM's `java.io.tmpdir`, 256 MB each).
 - Container output goes to the volume, never to the host journal: `LogDriver=k8s-file`
-  with `LogOpt=path=` under `container-logs/` and `LogOpt=max-size=10mb`.
+  with the log options `path=` under `container-logs/` and `max-size=10mb` (passed as
+  `PodmanArgs=--log-opt=...`, since Ubuntu 24.04's podman 4.9 has no `LogOpt=` key).
 - Failed unlock attempts (device, time) also stay outside the volume, as the device list
   does; they hold no content (reading of Rule 1).
 - The host VM runs without swap (spec choice; encrypted swap with a random key at boot is
   the alternative), so memory and tmpfs never reach the disk.
-- The unlock service logs states and errors, never the passphrase or a path inside the
-  volume's content.
+- The unlock service logs states and errors, never the passphrase, a pairing code (the user,
+  2026-12-21) or a path inside the volume's content.
 
 Users in the AIO container (spec choice): the containers are system Quadlet units (root's
 podman), each with a fixed `UIDMap=`/`GIDMap=` range of 65536 on the host (AIO from 200000,
@@ -131,8 +134,9 @@ A small Rust program on the host, run by systemd as root. States: `locked`, `unl
   unlock the service moves the list into `run/failed.json` and empties `shared/failed.json`;
   the runner then tells every paired device on its next connection, once per device.
 - Devices, directly with the paired device, never through the runner, which has no
-  control over the server: `POST /v1/pair-code` (a paired device asks for a code for a new
-  device), `GET /v1/pair-code/<code>` (that device waits here for the new device),
+  control over the server: `GET /v1/devices` (the paired and waiting devices: name,
+  fingerprint, state, added; the user, 2026-12-21), `POST /v1/pair-code` (a paired device asks
+  for a code for a new device), `GET /v1/pair-code/<code>` (that device waits here for the new device),
   `POST /v1/devices/<fingerprint>/confirm`, `DELETE /v1/devices/<fingerprint>`.
   The runner only reads `devices.json` and, on a change, closes the connections of
   certificates no longer in it.
@@ -168,10 +172,14 @@ pairing records its fingerprint (spec choice; removal is deleting a line). Dart'
    /v1/pair {code, name}` to port 7444. The device's fingerprint is added and active.
 2. Later devices: on a paired device the user opens "Add device"; that device asks the unlock
    service for a code and shows a QR code with the address, the code and the server
-   fingerprint, so the new device checks the server with no trust on first use. The new
-   device pairs; its fingerprint is added as waiting. The paired device, waiting on
-   `GET /v1/pair-code/<code>`, then shows "Add <name>?" with the first 8 characters of the
-   new fingerprint, which the new device shows too; the user's confirm there calls `confirm`.
+   fingerprint, so the new device checks the server with no trust on first use. The QR code
+   holds one URI, `aio://pair?server=<host:port>&code=<code>&fingerprint=<64 hex>`, its
+   query values percent-encoded, with `server` the runner's address as the client keeps it;
+   the same three are shown as text beside it, to type on a device that cannot scan
+   (spec choice). The new device pairs; its fingerprint is added as waiting. The paired
+   device, waiting on `GET /v1/pair-code/<code>`, then shows "Add <name>?" with the first 8
+   characters of the new fingerprint, which the new device shows too; the user's confirm
+   there calls `confirm`.
    Until then the new device fails the handshake like any unpaired one.
 3. Removing: any paired device calls `DELETE`. The unlock service drops the fingerprint;
    the runner closes the removed device's open connection.
@@ -215,7 +223,7 @@ Runner to client:
 | `result` | `id`, `status`: `done`, `refused` (with `reason`), `failed` (with `reason`), `unknown` (see 7.2) |
 | `notify` | `title`, `body`, `screen` to open, `app` |
 | `agent` | streamed answer parts for an `ask`: text, steps, sources, an agent screen, or a prepared action's confirm card |
-| `needs_chris` | `app`, `account`, `step` (see 8.6) |
+| `needs_user` | `app`, `account`, `step` (see 8.6); the client shows it as a notification (desktop: a `Toast`) |
 
 - Several clients: the runner keeps, per connection, the screens it has open. When an app
   reports a change, it sends the whole new screen; the runner compares it with the last
@@ -250,7 +258,7 @@ app-to-connector (through the runner) [30]:
 - `kind`: `request`, `response` (carries `reply_to`, and `body` or `error`), `event` (no
   answer).
 - `error`: `{code, message, retry}` with codes `not_found`, `refused`, `invalid`,
-  `unavailable`, `timeout`, `needs_chris`, `internal`.
+  `unavailable`, `timeout`, `needs_user`, `internal`.
 - Files never travel inside a line. A process writes a file into its `spool/<name>/` and
   sends `file.put {path, name, type}`. The runner opens the path with `O_NOFOLLOW`, refuses
   anything but a regular file inside that process's own spool, copies it while hashing into
@@ -274,7 +282,10 @@ app-to-connector (through the runner) [30]:
 Each process is a folder `processes/<name>/` on the volume with a binary and
 `manifest.json`. The user installs one with `aio-unlock install <folder>` on the host console
 (root, AIO unlocked), which copies it into `processes/.staging/`, chowns it to uid 200000
-and renames it into place:
+and renames it into place. The processes a release ships (milestone 2: `app-mail`, `conn-proton`)
+are in the AIO image instead, and the container installs them the same way each time it starts,
+before the runner, when one is missing or differs from the image's, so a new image updates them
+and an install of one by hand lasts until the next start (spec choice):
 
 ```json
 {"name": "app-mail", "kind": "app", "app_kind": "mail", "command": ["./app-mail"], "protocol": 1}
@@ -293,9 +304,11 @@ and renames it into place:
   client's glyph set; for a connector its accounts. The runner checks the name against the
   socket.
 - Secrets: `keychain.json` is keyed by process name. A process reads and writes only its
-  own entries with `secret.get` and `secret.put` (a connector stores the session it got
+  own entries with `secret.get {key}` and `secret.put {key, value}` (a connector stores the session it got
   from linking; the agent's model key is put by the settings screen through the runner).
-  A request for another process's entry is refused (Rule 4).
+  The entry is always the sender's, named by its socket; a body with any other field (such as
+  another process's name) is refused `invalid` (Rule 4). A put rewrites `keychain.json`
+  atomically (1, durability), mode 0600, and never over a file it could not read.
 - Access rules: an app may call only connectors whose `serves` is its `app_kind`; a
   connector answers and sends events only to apps of its kind; the agent may call
   `search.query`, read actions and `prepare`; only apps may send `index.put` and
@@ -305,6 +318,9 @@ and renames it into place:
   requests are answered within 1 s while one crashes or hangs). A process that has not
   registered within 30 s of its first start, or crashed 3 times before registering, is
   marked failed for `run/ready` and keeps being restarted; the runner shows the failure.
+  `run/ready` waits for the processes started at launch only (the 30 s run from the
+  first starts); a folder removed meanwhile is not waited for. It is written once per runner
+  start, atomically.
 - Logs hold each envelope's metadata (type, from, to, id, timing, error code), never
   bodies, secrets or content (spec choice).
 - `notify {title, body, screen}` is an event an app sends to the runner, which passes it
@@ -321,10 +337,19 @@ An app declares each action once [8]:
  "timeout": 60, "params": {"$ref": "#/defs/MailDraft"}, "describe": "mail.describe_send"}
 ```
 
+The compose screen's Send also passes `typing` (`{to, cc, bcc}`), what is still typed in each
+Recipients field: a mail address there is sent to as if picked, any other text refuses the send
+("Pick or finish the address in To.") (the user, 2026-12-21). It is not part of `MailDraft`.
+
 - `effect`: `read` (reading or navigating) or `change`. The mark comes only from this
   declaration (Rule 3).
 - `queueable`: may wait in the outbox. `clash`: `apply`, `skip_if_gone`,
   `refuse_if_changed` (7.3).
+- `secret` (default false): the params hold secrets, such as the Proton sign-in's password
+  and codes (the user, 2026-12-21: "Never store them"). The runner keeps a secret action's
+  id, state and result, never its params (not in `actions.sqlite`, not in logs), and never
+  forwards it again after a restart (7.2). An action of an app that has not registered since
+  the runner started counts as secret, since its declaration is not known yet.
 - `describe`: for a change, the app's read action that lays out a confirm card: a list of
   `{param, label, format}`, where `param` is a JSON pointer into the params and `format` is
   `text`, `people`, `date`, `files` or `list`. `people` always shows each full address,
@@ -471,7 +496,9 @@ intent, so the confirm card is the lock (the user, 2026-12-17).
   `forwarded`, then the result. A second arrival of the same id, from any client, waits for
   and gets the stored result. After a runner restart, rows still `received` or `forwarded`
   and under 24 hours old are forwarded again; the connector's own record (below) makes that
-  safe. Older ones become `unknown`, so nothing stale goes out without the user (7.3). A `change` that
+  safe. Older ones become `unknown`, so nothing stale goes out without the user (7.3). A
+  `secret` action (5.3) is stored without its params, so a row of one left `received` or
+  `forwarded` becomes `unknown` at once and the user sends it again. A `change` that
   ends in `timeout` or a connector crash is reported `unknown`. Ids are kept for good (spec
   choice: a row per action is small, and outbox items never expire).
 - The connector receives the id as an idempotency key and keeps its own record. "Applied"
@@ -520,9 +547,19 @@ cursor.
    files}`, `react`, `mark_read`, `attachment`. Events `chat.message`, `chat.receipt`.
 5. Every connector: `status` (connected, needs the user, error) and `link`/`unlink` of an
    account.
-6. `needs_chris` event: `{account, step}` where step is `qr {payload}` (Signal, WhatsApp
-   linking), `code {label}` (a 2FA code), `login {fields}` (Proton). The app draws it with
-   normal components and the runner sends a notification and a badge (decision 8).
+6. `needs_user` event: `{account, step}` where step is `qr {payload}` (Signal, WhatsApp
+   linking), `code {label}` (a 2FA code), `login {fields}` (Proton), plus an optional
+   `problem` in plain words. The app draws it with
+   normal components and the runner sends a notification and a badge (decision 8): for a new
+   step, or a step other than the one waiting for that connector and account, it sends every
+   client the `needs_user` message (4), which is the notification, and sets the badge `Due`
+   on each app the event reached in `apps`; the same step sent again notifies no one. The
+   step is gone, and the badge cleared, when the connector answers an app's
+   `link {account, answers}` with `{}` (no `next`); an answer with a `next` step replaces the
+   waiting step without a new notification, since the user is already on it. A removed
+   connector's steps are dropped; a runner restart forgets them, and the connector sends
+   its step again when it starts (spec choice: the link answer, since it needs no new
+   event).
 7. Proton Bridge without a screen: Bridge v3.27.2 has a `--grpc` mode, the service its own
    GUI talks to, with `Login`, `Login2FA` and `Login2Passwords` calls, TLS and a token in
    `grpcServerConfig.json`. The Proton connector drives sign-in through it, so the login

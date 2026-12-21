@@ -754,6 +754,39 @@ too ("The public repo").
   service, the encrypted volume and pairing, then the real Proton connector through Bridge,
   with sending and the outbox. At the end the user reads and sends their own mail in AIO on the
   desktop, with Rule 1 and Rule 6 in force.
+- Milestone 2's tools (the user, 2026-12-21):
+  - Bridge sign-in goes through Bridge's gRPC service on its Unix socket, so login and 2FA are
+    AIO screens ("gRPC, AIO screen"): tonic 0.14.11, prost 0.14.6 and tonic-prost-build
+    0.14.11, with protoc only inside the build container. Bridge v3.27.2 serves gRPC from
+    its Go binary and its Qt GUI is a client of it (`internal/app/app.go`,
+    `internal/frontend/grpc/service.go`); a headless run is still to try.
+  - The unlock service's HTTPS is hyper 1.13.1 with hyper-util 0.1.22 ("hyper"). The
+    server certificate is made by rcgen 0.14.12 ("rcgen").
+  - Sending is lettre 0.11.26 over Bridge's SMTP ("lettre").
+  - CI builds aio-unlock into the `dev` release and pushes the AIO and Bridge images to
+    ghcr.io; an install script on the server fetches them and writes the Quadlet units
+    ("CI builds them").
+  - The Bridge image is AIO's own: Debian with Proton's signed .deb, checked against
+    `bridge_pubkey.gpg`, plus pass and gpg for Bridge's keychain, its store on the volume
+    ("Own, from Proton's .deb").
+  - The client's outbox is in sqlite3 3.9.3, each row encrypted with AES-GCM through
+    cryptography ("sqlite3 package").
+  - Add device shows a QR code already in milestone 2, through qr_flutter 4.1.0 (last
+    published 2023-05-14), beside the text to type ("QR now"); scanning comes with the phone.
+  - This machine has no KVM and podman runs rootless, so the real LUKS open, mount and
+    `systemctl start` are tested with stand-in commands here and run for real first on the
+    user's server.
+- Decisions while building milestone 2 (the user, 2026-12-21):
+  - Pairing codes stay out of the unlock service's logs and files, like the passphrase
+    ("Codes stay out too"); a first-device code made on the console waits on tmpfs in
+    `/run/aio-unlock/`. `GET /v1/devices` joins SPEC 2 ("Add to SPEC").
+  - An action whose params hold secrets (the Proton sign-in) is declared `secret`: the
+    runner stores its id and result, never its params, and never replays it after a crash
+    ("Never store them").
+  - protoc comes from Debian's protobuf-compiler in AIO's Rust build image ("Debian
+    package"). Bridge's GPLv3 `bridge.proto` is not kept in the repo: the build fetches it
+    from the pinned v3.27.2 tag and checks its SHA-256 ("Fetch at build time").
+  - Devices is a row in the desktop sidebar below the apps ("Keep the sidebar row").
 - Milestone 3 is the phone (the user, 2026-12-17: "Phone"): mail on Android, with the
   background connection and its notifications, NetBird always on, pairing a phone and
   running on GrapheneOS without Play services, which settles the riskiest items of "To
