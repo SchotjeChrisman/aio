@@ -1,6 +1,7 @@
 //! The connector against the Dovecot fixture (dev/dovecot/run.sh). Run with
 //! `AIO_TEST_IMAP=127.0.0.1:1143 cargo test -p conn-proton --features test-faults -- --ignored`
-//! (in the rust container with `--network host`).
+//! (in the rust container with `--network host`). With `AIO_TEST_IMAP_CERT` naming the
+//! server's certificate (PEM), every connection uses STARTTLS pinned to it, as with Bridge.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -10,9 +11,11 @@ use aio_protocol::mail::{FlagRequest, FoldersRequest, MailHeader, MessageRequest
 use conn_proton::imap::{self, Extensions, ImapLogin, Session};
 use conn_proton::inbox_watch::{INBOX, watch_inbox};
 use conn_proton::mail_service::MailService;
+use conn_proton::pinned_tls::PinnedCertificate;
 use tokio::sync::mpsc;
 
 const SERVER_VARIABLE: &str = "AIO_TEST_IMAP";
+const CERTIFICATE_VARIABLE: &str = "AIO_TEST_IMAP_CERT";
 const ACCOUNT: &str = "fixture@example.org";
 const ALL_EXTENSIONS: Extensions = Extensions { condstore: true, qresync: true };
 const WAIT: Duration = Duration::from_secs(15);
@@ -26,7 +29,17 @@ fn login() -> ImapLogin {
     let server = std::env::var(SERVER_VARIABLE).unwrap_or_else(|_| panic!("{NEEDS_FIXTURE}"));
     let (host, port) = server.rsplit_once(':').expect("AIO_TEST_IMAP is host:port");
     let password = std::fs::read_to_string(state_dir().join("imap_password")).expect("dev/state/imap_password");
-    ImapLogin { host: host.into(), port: port.parse().expect("a port"), user: "fixture".into(), password: password.trim().into() }
+    let tls = std::env::var_os(CERTIFICATE_VARIABLE).map(|path| {
+        let pem = std::fs::read(&path).expect("the certificate in AIO_TEST_IMAP_CERT");
+        PinnedCertificate::from_pem(&pem).unwrap().client_config()
+    });
+    ImapLogin {
+        host: host.into(),
+        port: port.parse().expect("a port"),
+        user: "fixture".into(),
+        password: password.trim().into(),
+        tls,
+    }
 }
 
 /// A data folder for one test, removed when dropped.

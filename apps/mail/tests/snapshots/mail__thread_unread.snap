@@ -1,5 +1,6 @@
 ---
 source: apps/mail/tests/mail.rs
+assertion_line: 250
 expression: "open(&mut kit, DINNER).await"
 ---
 {
@@ -8,12 +9,38 @@ expression: "open(&mut kit, DINNER).await"
   "catalog": 1,
   "root": "page",
   "state": {
+    "drafts": {
+      "0": {
+        "bcc": [],
+        "cc": [],
+        "in_reply_to": "reply@example.org",
+        "references": [
+          "dinner@example.org",
+          "reply@example.org"
+        ],
+        "sending": false,
+        "subject": "Re: Dinner on Friday?",
+        "text": "",
+        "to": [
+          {
+            "address": "tom@example.org",
+            "name": "Tom Becker"
+          }
+        ],
+        "typing": {
+          "bcc": "",
+          "cc": "",
+          "to": ""
+        }
+      }
+    },
     "thread": {
       "count": "2 mails",
       "messages": [
         {
           "address": "mara@example.org",
           "body": "<p>Hi, shall we have dinner on Friday?<br>I found a place near the harbour.</p>",
+          "own": false,
           "recipients": "to Sam Reed, jo@example.org",
           "sender": "Mara Lind",
           "time": "09:41"
@@ -21,6 +48,7 @@ expression: "open(&mut kit, DINNER).await"
         {
           "address": "tom@example.org",
           "body": "<p>I am in. Can we make it 20:00? &lt;my train&gt; gets in at 19:40.</p>",
+          "own": false,
           "recipients": "to Sam Reed, jo@example.org",
           "sender": "Tom Becker",
           "time": "09:58"
@@ -32,6 +60,72 @@ expression: "open(&mut kit, DINNER).await"
     }
   },
   "elements": {
+    "composer": {
+      "type": "Composer",
+      "props": {
+        "placeholder": "Reply to Tom Becker",
+        "value": {
+          "$bindState": "/drafts/0/text"
+        },
+        "sendLabel": "Send"
+      },
+      "on": {
+        "forward": {
+          "action": "navigate",
+          "params": {
+            "screen": "mail/compose/forward/1"
+          }
+        },
+        "replyAll": {
+          "action": "navigate",
+          "params": {
+            "screen": "mail/compose/reply-all/1"
+          }
+        },
+        "submit": {
+          "action": "mail.send",
+          "params": {
+            "bcc": {
+              "$state": "/drafts/0/bcc"
+            },
+            "cc": {
+              "$state": "/drafts/0/cc"
+            },
+            "in_reply_to": {
+              "$state": "/drafts/0/in_reply_to"
+            },
+            "references": {
+              "$state": "/drafts/0/references"
+            },
+            "subject": {
+              "$state": "/drafts/0/subject"
+            },
+            "text": {
+              "$state": "/drafts/0/text"
+            },
+            "to": {
+              "$state": "/drafts/0/to"
+            },
+            "typing": {
+              "$state": "/drafts/0/typing"
+            }
+          },
+          "optimistic": [
+            {
+              "op": "replace",
+              "path": "/drafts/0/text",
+              "value": ""
+            },
+            {
+              "op": "replace",
+              "path": "/drafts/0/sending",
+              "value": true
+            }
+          ],
+          "queueable": true
+        }
+      }
+    },
     "content": {
       "type": "Column",
       "props": {
@@ -39,7 +133,9 @@ expression: "open(&mut kit, DINNER).await"
       },
       "children": [
         "head",
-        "mails"
+        "mails",
+        "composer",
+        "sending"
       ]
     },
     "count": {
@@ -95,7 +191,9 @@ expression: "open(&mut kit, DINNER).await"
         "body": {
           "$state": "/thread/messages/0/body"
         },
-        "own": false
+        "own": {
+          "$state": "/thread/messages/0/own"
+        }
       }
     },
     "mail_1": {
@@ -116,7 +214,9 @@ expression: "open(&mut kit, DINNER).await"
         "body": {
           "$state": "/thread/messages/1/body"
         },
-        "own": false
+        "own": {
+          "$state": "/thread/messages/1/own"
+        }
       }
     },
     "mails": {
@@ -155,7 +255,8 @@ expression: "open(&mut kit, DINNER).await"
               "path": "/thread/read",
               "value": true
             }
-          ]
+          ],
+          "queueable": true
         }
       },
       "visible": {
@@ -188,7 +289,8 @@ expression: "open(&mut kit, DINNER).await"
               "path": "/thread/read",
               "value": false
             }
-          ]
+          ],
+          "queueable": true
         }
       },
       "visible": {
@@ -220,8 +322,19 @@ expression: "open(&mut kit, DINNER).await"
               "path": "/thread/read",
               "value": true
             }
-          ]
+          ],
+          "queueable": true
         }
+      }
+    },
+    "sending": {
+      "type": "OutboxStatus",
+      "props": {
+        "text": "Sending…",
+        "failed": false
+      },
+      "visible": {
+        "$state": "/drafts/0/sending"
       }
     },
     "subject": {

@@ -5,13 +5,15 @@ use std::collections::BTreeMap;
 use aio_app::document::{call, document, element, item, state};
 use aio_app::{Error, RouteParams};
 use aio_protocol::catalog::{
-    Component, EmptyStateProps, HeaderPlace, HeaderProps, ListProps, MailRowProps, ScreenProps,
+    ButtonKind, ButtonProps, Component, EmptyStateProps, HeaderPlace, HeaderProps, ListProps, MailRowProps,
+    ScreenProps,
 };
 use aio_protocol::mail::MailAddress;
 use aio_protocol::screen::{Element, ScreenDocument};
 use rusqlite::Connection;
 use serde_json::json;
 
+use crate::sign_in;
 use crate::store::{self, ThreadSummary};
 use crate::{Mail, time};
 
@@ -19,6 +21,9 @@ use crate::{Mail, time};
 const NAVIGATE: &str = "navigate";
 
 pub fn inbox_screen(mail: &Mail, connection: &Connection, _: &RouteParams) -> Result<ScreenDocument, Error> {
+    if let Some(prompt) = sign_in::waiting_prompt(connection)? {
+        return Ok(sign_in::sign_in_screen(&prompt));
+    }
     let threads = store::inbox_threads(connection)?;
     let now = (mail.clock.now)();
     let unread = threads.iter().filter(|thread| thread.unread).count();
@@ -26,8 +31,9 @@ pub fn inbox_screen(mail: &Mail, connection: &Connection, _: &RouteParams) -> Re
 
     let mut elements = BTreeMap::new();
     let mut page = element(Component::Screen(ScreenProps {}));
-    page.children = vec!["header".into()];
+    page.children = vec!["header".into(), "new_mail".into()];
     elements.insert("header".to_string(), header(unread));
+    elements.insert("new_mail".to_string(), new_mail_button());
     if rows.is_empty() {
         page.children.push("empty".into());
         elements.insert("empty".into(), empty_inbox());
@@ -64,6 +70,17 @@ fn header(unread: usize) -> Element {
         title: "Inbox".to_string().into(),
         note: (unread > 0).then(|| format!("{unread} unread").into()),
     }))
+}
+
+fn new_mail_button() -> Element {
+    let mut button = element(Component::Button(ButtonProps {
+        kind: ButtonKind::Secondary,
+        label: "New mail".to_string().into(),
+        icon: Some("edit".into()),
+        disabled: false.into(),
+    }));
+    button.on.insert("press".into(), call(NAVIGATE, [("screen", json!("mail/compose"))]));
+    button
 }
 
 fn thread_row() -> Element {

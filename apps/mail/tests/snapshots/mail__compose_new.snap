@@ -1,0 +1,205 @@
+---
+source: apps/mail/tests/mail.rs
+assertion_line: 751
+expression: new_mail
+---
+{
+  "screen": "mail/compose",
+  "version": 0,
+  "catalog": 1,
+  "root": "page",
+  "state": {
+    "drafts": {
+      "0": {
+        "bcc": [],
+        "cc": [],
+        "in_reply_to": null,
+        "references": [],
+        "sending": false,
+        "subject": "",
+        "text": "",
+        "to": [],
+        "typing": {
+          "bcc": "",
+          "cc": "",
+          "to": ""
+        }
+      }
+    },
+    "people": [
+      {
+        "address": "tom@example.org",
+        "name": "Tom Becker"
+      },
+      {
+        "address": "sam@example.org",
+        "name": "Sam Reed"
+      },
+      {
+        "address": "jo@example.org",
+        "name": "jo@example.org"
+      },
+      {
+        "address": "mara@example.org",
+        "name": "Mara Lind"
+      },
+      {
+        "address": "library@example.org",
+        "name": "City Library"
+      },
+      {
+        "address": "office@example.org",
+        "name": "office@example.org"
+      }
+    ]
+  },
+  "elements": {
+    "bcc": {
+      "type": "RecipientsField",
+      "props": {
+        "label": "Bcc",
+        "recipients": {
+          "$bindState": "/drafts/0/bcc"
+        },
+        "value": {
+          "$bindState": "/drafts/0/typing/bcc"
+        },
+        "suggestions": {
+          "$state": "/people"
+        }
+      }
+    },
+    "body": {
+      "type": "Composer",
+      "props": {
+        "placeholder": "Write your mail",
+        "value": {
+          "$bindState": "/drafts/0/text"
+        },
+        "sendLabel": "Send"
+      },
+      "on": {
+        "submit": {
+          "action": "mail.send",
+          "params": {
+            "bcc": {
+              "$state": "/drafts/0/bcc"
+            },
+            "cc": {
+              "$state": "/drafts/0/cc"
+            },
+            "in_reply_to": {
+              "$state": "/drafts/0/in_reply_to"
+            },
+            "references": {
+              "$state": "/drafts/0/references"
+            },
+            "subject": {
+              "$state": "/drafts/0/subject"
+            },
+            "text": {
+              "$state": "/drafts/0/text"
+            },
+            "to": {
+              "$state": "/drafts/0/to"
+            },
+            "typing": {
+              "$state": "/drafts/0/typing"
+            }
+          },
+          "optimistic": [
+            {
+              "op": "replace",
+              "path": "/drafts/0/sending",
+              "value": true
+            }
+          ],
+          "queueable": true
+        }
+      }
+    },
+    "cc": {
+      "type": "RecipientsField",
+      "props": {
+        "label": "Cc",
+        "recipients": {
+          "$bindState": "/drafts/0/cc"
+        },
+        "value": {
+          "$bindState": "/drafts/0/typing/cc"
+        },
+        "suggestions": {
+          "$state": "/people"
+        }
+      }
+    },
+    "content": {
+      "type": "Column",
+      "props": {
+        "gap": 14
+      },
+      "children": [
+        "to",
+        "cc",
+        "bcc",
+        "subject",
+        "body",
+        "sending"
+      ]
+    },
+    "header": {
+      "type": "Header",
+      "props": {
+        "place": "Deep",
+        "trail": [
+          "Mail",
+          "Inbox"
+        ],
+        "title": "New mail"
+      }
+    },
+    "page": {
+      "type": "Screen",
+      "props": {},
+      "children": [
+        "header",
+        "content"
+      ]
+    },
+    "sending": {
+      "type": "OutboxStatus",
+      "props": {
+        "text": "Sending…",
+        "failed": false
+      },
+      "visible": {
+        "$state": "/drafts/0/sending"
+      }
+    },
+    "subject": {
+      "type": "TextField",
+      "props": {
+        "label": "Subject",
+        "value": {
+          "$bindState": "/drafts/0/subject"
+        },
+        "disabled": false
+      }
+    },
+    "to": {
+      "type": "RecipientsField",
+      "props": {
+        "label": "To",
+        "recipients": {
+          "$bindState": "/drafts/0/to"
+        },
+        "value": {
+          "$bindState": "/drafts/0/typing/to"
+        },
+        "suggestions": {
+          "$state": "/people"
+        }
+      }
+    }
+  }
+}

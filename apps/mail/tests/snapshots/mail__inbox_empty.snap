@@ -28,11 +28,29 @@ expression: "open(&mut kit, INBOX).await"
         "title": "Inbox"
       }
     },
+    "new_mail": {
+      "type": "Button",
+      "props": {
+        "kind": "Secondary",
+        "label": "New mail",
+        "icon": "edit",
+        "disabled": false
+      },
+      "on": {
+        "press": {
+          "action": "navigate",
+          "params": {
+            "screen": "mail/compose"
+          }
+        }
+      }
+    },
     "page": {
       "type": "Screen",
       "props": {},
       "children": [
         "header",
+        "new_mail",
         "empty"
       ]
     }

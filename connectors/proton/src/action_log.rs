@@ -91,7 +91,7 @@ mod tests {
         assert_eq!(log.start("a").unwrap(), Start::Begun);
         assert_eq!(log.start("a").unwrap(), Start::AlreadyStarted);
 
-        let done = ChangeResult { status: ActionStatus::Done };
+        let done = ChangeResult::of(ActionStatus::Done);
         log.finish("a", &done).unwrap();
         drop(log);
         let reopened = ActionLog::open(&path).unwrap();

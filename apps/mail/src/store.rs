@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use aio_app::Error;
-use aio_protocol::mail::{MailHeader, SyncChanges};
+use aio_protocol::mail::{MailAddress, MailDraft, MailHeader, SyncChanges};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::time::parse_rfc3339;
@@ -11,6 +11,9 @@ use crate::time::parse_rfc3339;
 pub const INBOX: &str = "INBOX";
 // ponytail: the inbox shows the newest threads only; paging comes when a mailbox outgrows it.
 const INBOX_WINDOW: i64 = 200;
+/// How many recent mails the compose screen's address suggestions are drawn from.
+// ponytail: a scan of recent headers; a people table comes with Contacts.
+const CORRESPONDENT_WINDOW: i64 = 500;
 
 /// A new message's content, fetched before the sync's transaction.
 pub struct Body {
@@ -138,11 +141,12 @@ pub fn set_seen(transaction: &Transaction<'_>, rows: &[i64], seen: bool) -> Resu
     Ok(())
 }
 
-/// The inbox's threads, newest first.
+/// The inbox's threads, newest first, each summed up from its inbox messages: a reply the
+/// user sent is in the thread but not in the inbox row.
 pub fn inbox_threads(connection: &Connection) -> Result<Vec<ThreadSummary>, Error> {
     let mut statement = connection.prepare(
         "SELECT m.thread, MAX(m.date) AS latest_date, MAX(m.seen = 0),
-                (SELECT header FROM messages l WHERE l.thread = m.thread AND l.removed = 0
+                (SELECT header FROM messages l WHERE l.thread = m.thread AND l.folder = ?1 AND l.removed = 0
                  ORDER BY l.date DESC, l.id DESC LIMIT 1),
                 (SELECT header FROM messages f WHERE f.thread = m.thread AND f.removed = 0
                  ORDER BY f.date, f.id LIMIT 1)
@@ -177,6 +181,90 @@ pub fn thread_messages(connection: &Connection, thread: i64) -> Result<Vec<Store
     rows.into_iter()
         .map(|(header, date, seen, text)| Ok(StoredMessage { header: parse_header(&header)?, date, seen, text }))
         .collect()
+}
+
+/// The thread whose root is `root`, if one exists.
+pub fn thread_with_root(connection: &Connection, root: &str) -> Result<Option<i64>, Error> {
+    let thread = connection.query_row("SELECT id FROM threads WHERE root = ?1", [root], |row| row.get(0)).optional()?;
+    Ok(thread)
+}
+
+/// A mail the server took, as the app stored it when `mail.send` was done.
+pub struct SentMail {
+    pub draft: MailDraft,
+    pub date: i64,
+}
+
+pub fn record_sent(
+    transaction: &Transaction<'_>,
+    action: &str,
+    thread: Option<i64>,
+    message_id: &str,
+    draft: &MailDraft,
+    date: i64,
+) -> Result<(), Error> {
+    let draft = serde_json::to_string(draft).expect("a draft serialises");
+    transaction.execute(
+        "INSERT INTO sent (action, thread, message_id, draft, date) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (action) DO NOTHING",
+        params![action, thread, message_id, draft, date],
+    )?;
+    Ok(())
+}
+
+/// The sent mails of `thread` (`None`: new mails and forwards) whose copy in the Sent
+/// folder has not synced yet, oldest first.
+pub fn sent_not_synced(connection: &Connection, thread: Option<i64>) -> Result<Vec<SentMail>, Error> {
+    let mut statement = connection.prepare(
+        "SELECT draft, date FROM sent s
+         WHERE s.thread IS ?1 AND NOT EXISTS (
+             SELECT 1 FROM messages m WHERE m.removed = 0 AND json_extract(m.header, '$.message_id') = s.message_id)
+         ORDER BY date, action",
+    )?;
+    let rows = statement
+        .query_map([thread], |row| Ok((row.get::<_, String>(0)?, row.get(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    rows.into_iter().map(|(draft, date)| Ok(SentMail { draft: parse_draft(&draft)?, date })).collect()
+}
+
+/// The latest mail sent in `thread` (`None`: new mails and forwards), with how many there
+/// are: each one starts a fresh draft on the screens that write there.
+pub fn latest_sent(connection: &Connection, thread: Option<i64>) -> Result<(i64, Option<SentMail>), Error> {
+    let count = connection.query_row("SELECT COUNT(*) FROM sent WHERE thread IS ?1", [thread], |row| row.get(0))?;
+    let latest: Option<(String, i64)> = connection
+        .query_row(
+            "SELECT draft, date FROM sent WHERE thread IS ?1 ORDER BY date DESC, action DESC LIMIT 1",
+            [thread],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let latest = latest.map(|(draft, date)| Ok::<_, Error>(SentMail { draft: parse_draft(&draft)?, date })).transpose()?;
+    Ok((count, latest))
+}
+
+/// Everyone in the recent mail, newest first, each address once, without the user.
+pub fn correspondents(connection: &Connection, me: &str) -> Result<Vec<MailAddress>, Error> {
+    let mut statement =
+        connection.prepare("SELECT header FROM messages WHERE removed = 0 ORDER BY date DESC, id DESC LIMIT ?1")?;
+    let headers = statement
+        .query_map([CORRESPONDENT_WINDOW], |row| row.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut seen = HashSet::new();
+    let mut people = Vec::new();
+    for header in headers {
+        let header = parse_header(&header)?;
+        for address in std::iter::once(header.from).chain(header.to).chain(header.cc) {
+            let key = address.address.to_ascii_lowercase();
+            if key != me.to_ascii_lowercase() && seen.insert(key) {
+                people.push(address);
+            }
+        }
+    }
+    Ok(people)
+}
+
+fn parse_draft(json: &str) -> Result<MailDraft, Error> {
+    serde_json::from_str(json).map_err(|_| Error::Invalid("a stored draft does not have the expected shape".into()))
 }
 
 fn parse_header(json: &str) -> Result<MailHeader, Error> {

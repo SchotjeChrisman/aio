@@ -4,14 +4,23 @@
 //! async-imap's own versions hand back `Stream`s (which need the futures crate, not a workspace
 //! dependency) and drop the `VANISHED` responses QRESYNC sync relies on.
 
+use std::fmt::Debug;
 use std::ops::RangeInclusive;
+use std::sync::Arc;
 
 use async_imap::imap_proto::{AttributeValue, MailboxDatum, NameAttribute, Response, Status};
+use rustls::pki_types::ServerName;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
+use tokio_rustls::TlsConnector;
 
 use crate::error::Error;
 
-pub type Session = async_imap::Session<TcpStream>;
+/// A plain connection (the development fixture) or one upgraded with STARTTLS (Bridge).
+pub trait ImapStream: AsyncRead + AsyncWrite + Unpin + Send + Debug {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send + Debug> ImapStream for T {}
+
+pub type Session = async_imap::Session<Box<dyn ImapStream>>;
 
 const SEEN_FLAG: &str = "\\Seen";
 
@@ -21,6 +30,8 @@ pub struct ImapLogin {
     pub port: u16,
     pub user: String,
     pub password: String,
+    /// STARTTLS trusting only this configuration's certificate; `None` stays plain.
+    pub tls: Option<Arc<rustls::ClientConfig>>,
 }
 
 /// The extensions sync uses when the server offers them.
@@ -60,13 +71,30 @@ pub struct FetchResult {
     pub vanished: Vec<RangeInclusive<u32>>,
 }
 
-/// Opens a plain connection and logs in.
+/// Connects, upgrades with STARTTLS when the login says so, and logs in.
 pub async fn connect(login: &ImapLogin) -> Result<Session, Error> {
-    let stream = TcpStream::connect((login.host.as_str(), login.port)).await?;
+    let stream: Box<dyn ImapStream> = Box::new(TcpStream::connect((login.host.as_str(), login.port)).await?);
     let mut client = async_imap::Client::new(stream);
     client.read_response().await?.ok_or(async_imap::error::Error::ConnectionLost)?;
+    if let Some(tls) = &login.tls {
+        client = start_tls(client, &login.host, tls.clone()).await?;
+    }
     let session = client.login(&login.user, &login.password).await.map_err(|(error, _)| error)?;
     Ok(session)
+}
+
+/// The server sends nothing between its STARTTLS answer and the handshake, so no buffered
+/// response is lost when the plain stream is taken back.
+async fn start_tls(
+    mut client: async_imap::Client<Box<dyn ImapStream>>,
+    host: &str,
+    tls: Arc<rustls::ClientConfig>,
+) -> Result<async_imap::Client<Box<dyn ImapStream>>, Error> {
+    client.run_command_and_check_ok("STARTTLS", None).await?;
+    let name = ServerName::try_from(host.to_string())
+        .map_err(|_| Error::Invalid(format!("{host} is not a host name")))?;
+    let encrypted = TlsConnector::from(tls).connect(name, client.into_inner()).await?;
+    Ok(async_imap::Client::new(Box::new(encrypted)))
 }
 
 /// Asks for the extensions sync can use and turns QRESYNC on; `allowed` limits them, so tests

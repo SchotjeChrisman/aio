@@ -1,6 +1,6 @@
 //! The Mail app on the test kit, with a scripted mail connector.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use aio_app::test_kit::{Script, TestKit};
@@ -11,7 +11,8 @@ use aio_protocol::link::ActionStatus;
 use aio_protocol::mail::{self, ChangeResult, MailAddress, MailHeader, MailMessage, SyncChanges};
 use aio_protocol::process::{ActionOutcome, ActionRequest, Clash, Effect, ScreenUpdate};
 use aio_protocol::screen::ScreenDocument;
-use app_mail::{Clock, Config, MARK_READ, app};
+use aio_protocol::connector::{LINK, NEEDS_USER};
+use app_mail::{Clock, Config, DESCRIBE_SEND, MARK_READ, SEND, SIGN_IN, app};
 use serde_json::{Value, json};
 
 const CONNECTOR: &str = "conn-proton";
@@ -28,6 +29,9 @@ struct Mailbox {
     syncs: VecDeque<SyncChanges>,
     messages: HashMap<String, MailMessage>,
     flags: VecDeque<Result<ActionStatus, EnvelopeError>>,
+    /// Sync answers for the Sent folder; INBOX takes `syncs`.
+    sent_syncs: VecDeque<SyncChanges>,
+    sends: VecDeque<Result<ChangeResult, EnvelopeError>>,
 }
 
 impl Mailbox {
@@ -53,8 +57,10 @@ impl Mailbox {
         match message {
             mail::SYNC => {
                 let nothing_new = SyncChanges { changed: vec![], removed: vec![], reset: false, cursor: "same".into() };
-                Ok(json!(self.syncs.pop_front().unwrap_or(nothing_new)))
+                let queue = if body["folder"] == "Sent" { &mut self.sent_syncs } else { &mut self.syncs };
+                Ok(json!(queue.pop_front().unwrap_or(nothing_new)))
             }
+            mail::SEND => Ok(json!(self.sends.pop_front().unwrap_or(Ok(ChangeResult::of(ActionStatus::Done)))?)),
             mail::MESSAGE => {
                 let id = body["id"].as_str().unwrap_or_default();
                 let message = self.messages.get(id).ok_or_else(|| EnvelopeError::new(ErrorCode::NotFound, "no such message"))?;
@@ -62,7 +68,7 @@ impl Mailbox {
             }
             mail::FLAG => {
                 let status = self.flags.pop_front().unwrap_or(Ok(ActionStatus::Done))?;
-                Ok(json!(ChangeResult { status }))
+                Ok(json!(ChangeResult::of(status)))
             }
             other => Err(EnvelopeError::new(ErrorCode::NotFound, format!("unscripted {other}"))),
         }
@@ -160,7 +166,7 @@ fn header_of(id: &str) -> MailHeader {
 }
 
 fn mail_app() -> aio_app::App {
-    let config = Config { connector: CONNECTOR.into(), account: ACCOUNT.into() };
+    let config = Config { connector: CONNECTOR.into(), account: ACCOUNT.into(), address: None, sent_folder: "Sent".into() };
     app(config, Clock { utc_offset: 3600, now: || NOW })
 }
 
@@ -214,9 +220,13 @@ async fn registers_mail_with_its_glyph_start_and_action() {
     let registration = kit.registration().app.clone().unwrap();
     assert_eq!((registration.title.as_str(), registration.glyph.as_str()), ("Mail", "Mail"));
     assert_eq!(registration.start, INBOX);
-    let action = &registration.actions[0];
-    assert_eq!(action.name, MARK_READ);
-    assert_eq!((action.effect, action.queueable, action.clash), (Effect::Change, true, Clash::SkipIfGone));
+    let declared = |name: &str| registration.actions.iter().find(|action| action.name == name).unwrap().clone();
+    let mark = declared(MARK_READ);
+    assert_eq!((mark.effect, mark.queueable, mark.clash), (Effect::Change, true, Clash::SkipIfGone));
+    let send = declared(SEND);
+    assert_eq!((send.effect, send.queueable, send.clash, send.timeout), (Effect::Change, true, Clash::Apply, 60));
+    assert_eq!(send.describe.as_deref(), Some(DESCRIBE_SEND));
+    assert_eq!(send.params["title"], "MailDraft");
 }
 
 #[tokio::test]
@@ -469,10 +479,317 @@ async fn the_unread_screen_runs_mark_read_with_an_instant_result() {
 async fn refuses_to_start_on_a_newer_schema() {
     let data = TempDataDir::new();
     let connection = rusqlite::Connection::open(data.path().join(DATABASE_FILE)).unwrap();
-    connection.pragma_update(None, "user_version", 2).unwrap();
+    connection.pragma_update(None, "user_version", 4).unwrap();
     drop(connection);
 
     let refused = TestKit::start(mail_app(), data, Vec::new()).await;
 
-    assert!(matches!(refused, Err(Error::NewerSchema { found: 2, known: 1 })));
+    assert!(matches!(refused, Err(Error::NewerSchema { found: 4, known: 3 })));
+}
+
+fn login_step(problem: Option<&str>) -> Value {
+    json!({
+        "account": ACCOUNT,
+        "step": {"kind": "login", "fields": [
+            {"name": "username", "label": "Proton user name"},
+            {"name": "password", "label": "Password", "secret": true}
+        ]},
+        "problem": problem
+    })
+}
+
+fn sign_in(id: &str, answers: Value) -> ActionRequest {
+    ActionRequest {
+        id: id.into(),
+        action: SIGN_IN.into(),
+        params: [("answers".to_string(), answers)].into(),
+        base: None,
+    }
+}
+
+#[tokio::test]
+async fn a_needs_user_step_takes_the_place_of_the_inbox_until_it_is_answered() {
+    let (mut kit, mailbox) = start(Mailbox::with_first_sync(fixture())).await;
+    open(&mut kit, INBOX).await;
+
+    let updates = kit.event(CONNECTOR, NEEDS_USER, login_step(None)).await;
+    let form = update_of(&updates, INBOX);
+    let Component::TextField(password) = &form.elements["field_password"].component else { panic!("{form:?}") };
+    assert_eq!(password.secret, Some(true));
+    assert_eq!(form.elements["submit"].on["press"].action, SIGN_IN);
+
+    // The connector answers the password with the code step, then the code with none.
+    let links = Arc::new(Mutex::new(VecDeque::from([
+        json!({"next": {"account": ACCOUNT, "step": {"kind": "code", "label": "Two-factor code"}}}),
+        json!({}),
+    ])));
+    let (answers_seen, mail_answers) = (Arc::new(Mutex::new(Vec::new())), mailbox.clone());
+    let (links_left, seen) = (links.clone(), answers_seen.clone());
+    kit.script(CONNECTOR, Box::new(move |message, body| {
+        if message == LINK {
+            seen.lock().unwrap().push(body);
+            return Ok(links_left.lock().unwrap().pop_front().unwrap());
+        }
+        mail_answers.lock().unwrap().answer(message, body)
+    }));
+
+    let answered = kit.action(sign_in("sign-1", json!({"username": "someone", "password": "pw"}))).await;
+    assert_eq!(answered.answer.unwrap().status, ActionStatus::Done);
+    let code = update_of(&answered.updates, INBOX);
+    assert!(code.elements.contains_key("field_code"), "{code:?}");
+    assert_eq!(code.state, json!({"answers": {"code": ""}}));
+
+    let answered = kit.action(sign_in("sign-2", json!({"code": "123456"}))).await;
+    assert_eq!(answered.answer.unwrap().status, ActionStatus::Done);
+    let inbox = update_of(&answered.updates, INBOX);
+    assert!(inbox.elements.contains_key("threads"), "{inbox:?}");
+    let seen = answers_seen.lock().unwrap();
+    assert_eq!(seen[0], json!({"account": ACCOUNT, "answers": {"username": "someone", "password": "pw"}}));
+    assert_eq!(seen[1]["answers"], json!({"code": "123456"}));
+}
+
+#[tokio::test]
+async fn a_step_for_another_account_is_ignored_and_a_failed_link_keeps_the_step() {
+    let (mut kit, _) = start(Mailbox::with_first_sync(fixture())).await;
+    let mut other = login_step(None);
+    other["account"] = json!("other");
+    kit.event(CONNECTOR, NEEDS_USER, other).await;
+    assert!(open(&mut kit, INBOX).await.elements.contains_key("threads"));
+
+    kit.event(CONNECTOR, NEEDS_USER, login_step(Some("Wrong user name or password."))).await;
+    kit.script(CONNECTOR, Box::new(|_, _| Err(EnvelopeError::new(ErrorCode::Unavailable, "bridge: connecting"))));
+    let answered = kit.action(sign_in("sign-3", json!({"username": "someone", "password": "pw"}))).await;
+    let outcome = answered.answer.unwrap();
+    assert_eq!((outcome.status, outcome.reason.as_deref()), (ActionStatus::Failed, Some("bridge: connecting")));
+    let still = open(&mut kit, INBOX).await;
+    assert!(still.elements.contains_key("problem") && still.elements.contains_key("field_password"));
+}
+
+// Sending (mail.send, the composer and the compose screen).
+
+/// The draft the dinner thread's composer holds, with `text` typed: params as the client
+/// sends them, read from the screen's draft slot.
+fn reply_params(thread: &ScreenDocument, text: &str) -> BTreeMap<String, Value> {
+    submit_params(thread, "composer", &[("text", json!(text))])
+}
+
+/// The params `element`'s Send gives once `edits` (a field of the draft slot, its value) are typed.
+fn submit_params(screen: &ScreenDocument, element: &str, edits: &[(&str, Value)]) -> BTreeMap<String, Value> {
+    let submit = &screen.elements[element].on["submit"];
+    assert_eq!(submit.action, SEND);
+    let mut state = screen.state.clone();
+    let slot = submit.params["text"]["$state"].as_str().unwrap().trim_end_matches("/text").to_string();
+    for (field, value) in edits {
+        *state.pointer_mut(&format!("{slot}/{field}")).unwrap() = value.clone();
+    }
+    submit
+        .params
+        .iter()
+        .map(|(name, pointer)| (name.clone(), state.pointer(pointer["$state"].as_str().unwrap()).unwrap().clone()))
+        .collect()
+}
+
+fn send_action(id: &str, params: BTreeMap<String, Value>) -> ActionRequest {
+    ActionRequest { id: id.into(), action: SEND.into(), params, base: None }
+}
+
+#[tokio::test]
+async fn the_thread_composer_replies_to_the_latest_sender_in_the_thread() {
+    let (mut kit, _) = start(Mailbox::with_first_sync(fixture())).await;
+    let thread = open(&mut kit, DINNER).await;
+
+    let submit = &thread.elements["composer"].on["submit"];
+    assert!(submit.queueable, "a send may wait in the outbox");
+    assert_eq!(submit.optimistic.len(), 2, "the text goes and Sending shows at once");
+    let params = reply_params(&thread, "20:00 is fine.");
+    assert_eq!(params["to"], json!([{"name": "Tom Becker", "address": "tom@example.org"}]));
+    assert_eq!(params["subject"], "Re: Dinner on Friday?");
+    assert_eq!(params["in_reply_to"], "reply@example.org");
+    assert_eq!(params["references"], json!(["dinner@example.org", "reply@example.org"]));
+    assert_eq!(thread.elements["composer"].on["replyAll"].params["screen"], "mail/compose/reply-all/1");
+    assert_eq!(thread.elements["composer"].on["forward"].params["screen"], "mail/compose/forward/1");
+}
+
+#[tokio::test]
+async fn a_sent_reply_shows_as_the_users_own_until_its_sent_copy_syncs() {
+    let (mut kit, mailbox) = start(Mailbox::with_first_sync(fixture())).await;
+    let thread = open(&mut kit, DINNER).await;
+    kit.take_calls();
+
+    let answered = kit.action(send_action("send-1", reply_params(&thread, "20:00 is fine."))).await;
+
+    assert_eq!(answered.answer.unwrap(), ActionOutcome { status: ActionStatus::Done, reason: None });
+    let sent = calls_of(&kit, mail::SEND);
+    assert_eq!(sent.len(), 1);
+    assert_eq!((sent[0]["account"].as_str(), sent[0]["action"].as_str()), (Some(ACCOUNT), Some("send-1")));
+    assert_eq!(sent[0]["message_id"], "send-1@aio.invalid");
+    assert_eq!(sent[0]["draft"]["text"], "20:00 is fine.");
+    let updated = update_of(&answered.updates, DINNER);
+    let mails = updated.state["thread"]["messages"].as_array().unwrap();
+    assert_eq!(mails.len(), 3);
+    assert_eq!((mails[2]["sender"].as_str(), mails[2]["own"].as_bool()), (Some("You"), Some(true)));
+    assert_eq!(updated.state["thread"]["count"], "3 mails");
+    assert!(updated.state["drafts"]["1"]["text"] == "", "a fresh draft after sending");
+    assert!(updated.state["drafts"].get("0").is_none(), "the sent draft's slot is gone");
+
+    // The Sent folder brings the server's copy: shown once, as the user's own.
+    let mut copy = message(Draft {
+        id: "9",
+        message_id: "send-1@aio.invalid",
+        references: &["dinner@example.org", "reply@example.org"],
+        from: person(None, ACCOUNT),
+        subject: "Re: Dinner on Friday?",
+        date: "2026-12-14T11:30:00Z",
+        seen: true,
+        text: "20:00 is fine.",
+    });
+    copy.header.folder = "Sent".into();
+    mailbox.lock().unwrap().add(vec![copy.clone()]);
+    mailbox.lock().unwrap().sent_syncs.push_back(SyncChanges {
+        changed: vec![copy.header],
+        removed: vec![],
+        reset: false,
+        cursor: "s1".into(),
+    });
+    let answered = kit.action(send_action("send-2", reply_params(updated, "And bring the map."))).await;
+    let last = answered.updates.iter().rev().find(|update| update.screen == DINNER).expect("an update of the thread");
+    let mails = last.document.state["thread"]["messages"].as_array().unwrap().clone();
+    let senders: Vec<&str> = mails.iter().map(|mail| mail["sender"].as_str().unwrap()).collect();
+    assert_eq!(senders, ["Mara Lind", "Tom Becker", "You", "You"], "the synced copy stands in for send-1");
+    assert_eq!(mails[2]["own"], true);
+
+    let inbox = open(&mut kit, INBOX).await;
+    let dinner = inbox.state["threads"].as_array().unwrap().iter().find(|row| row["screen"] == DINNER).unwrap();
+    assert_eq!(dinner["sender"], "Tom Becker", "the inbox row names who wrote, not the user's reply");
+}
+
+#[tokio::test]
+async fn a_failed_send_keeps_nothing_and_gives_the_servers_reason() {
+    let (mut kit, mailbox) = start(Mailbox::with_first_sync(fixture())).await;
+    let thread = open(&mut kit, DINNER).await;
+    mailbox.lock().unwrap().sends.push_back(Ok(ChangeResult::failed("550 no such user".into())));
+
+    let answered = kit.action(send_action("send-3", reply_params(&thread, "Hello"))).await;
+
+    let outcome = answered.answer.unwrap();
+    assert_eq!((outcome.status, outcome.reason.as_deref()), (ActionStatus::Failed, Some("550 no such user")));
+    assert!(answered.updates.is_empty());
+    assert_eq!(count(&kit, "SELECT count(*) FROM sent"), 0);
+}
+
+#[tokio::test]
+async fn an_unknown_send_is_unknown_and_keeps_nothing() {
+    let (mut kit, mailbox) = start(Mailbox::with_first_sync(fixture())).await;
+    let thread = open(&mut kit, DINNER).await;
+    mailbox.lock().unwrap().sends.push_back(Ok(ChangeResult::of(ActionStatus::Unknown)));
+
+    let answered = kit.action(send_action("send-4", reply_params(&thread, "Hello"))).await;
+
+    assert_eq!(answered.answer.unwrap().status, ActionStatus::Unknown);
+    assert_eq!(count(&kit, "SELECT count(*) FROM sent"), 0);
+}
+
+#[tokio::test]
+async fn a_draft_the_connector_finds_invalid_is_refused() {
+    let (mut kit, mailbox) = start(Mailbox::with_first_sync(fixture())).await;
+    let thread = open(&mut kit, DINNER).await;
+    mailbox.lock().unwrap().sends.push_back(Err(EnvelopeError::new(ErrorCode::Invalid, "x is not a mail address")));
+
+    let answered = kit.action(send_action("send-5", reply_params(&thread, "Hello"))).await;
+
+    let outcome = answered.answer.unwrap();
+    assert_eq!((outcome.status, outcome.reason.as_deref()), (ActionStatus::Refused, Some("x is not a mail address")));
+}
+
+#[tokio::test]
+async fn a_draft_without_recipients_or_of_another_shape_is_refused_without_the_connector() {
+    let (mut kit, _) = start(Mailbox::with_first_sync(fixture())).await;
+    let thread = open(&mut kit, DINNER).await;
+    kit.take_calls();
+    let mut nobody = reply_params(&thread, "Hello");
+    nobody.insert("to".into(), json!([]));
+    let mut extra = reply_params(&thread, "Hello");
+    extra.insert("sending".into(), json!(true));
+
+    for params in [nobody, extra] {
+        let answered = kit.action(send_action("send-6", params)).await;
+        assert_eq!(answered.answer.unwrap().status, ActionStatus::Refused);
+    }
+    assert!(calls_of(&kit, mail::SEND).is_empty());
+}
+
+#[tokio::test]
+async fn an_address_left_typed_in_a_recipients_field_is_sent_to_and_other_text_stops_the_send() {
+    let (mut kit, _) = start(Mailbox::with_first_sync(fixture())).await;
+    let compose = open(&mut kit, "mail/compose").await;
+    kit.take_calls();
+    let typed = |to: &str, cc: &str| {
+        submit_params(
+            &compose,
+            "body",
+            &[("typing/to", json!(to)), ("typing/cc", json!(cc)), ("subject", json!("Hi")), ("text", json!("Hello"))],
+        )
+    };
+
+    let answered = kit.action(send_action("send-7", typed(" orla@example.org ", ""))).await;
+    assert_eq!(answered.answer.unwrap().status, ActionStatus::Done);
+    let sent = calls_of(&kit, mail::SEND);
+    assert_eq!(sent[0]["draft"]["to"], json!([{"name": null, "address": "orla@example.org"}]));
+
+    kit.take_calls();
+    let answered = kit.action(send_action("send-8", typed("orla@example.org", "tom@"))).await;
+    let outcome = answered.answer.unwrap();
+    assert_eq!((outcome.status, outcome.reason.as_deref()), (ActionStatus::Refused, Some("Pick or finish the address in Cc.")));
+    assert!(calls_of(&kit, mail::SEND).is_empty());
+}
+
+#[tokio::test]
+async fn the_compose_screens_start_a_new_mail_a_reply_to_all_and_a_forward() {
+    let (mut kit, _) = start(Mailbox::with_first_sync(fixture())).await;
+
+    let new_mail = open(&mut kit, "mail/compose").await;
+    insta::assert_json_snapshot!("compose_new", new_mail);
+
+    let reply_all = open(&mut kit, "mail/compose/reply-all/1").await;
+    let draft = &reply_all.state["drafts"]["0"];
+    let addresses = |field: &str| -> Vec<String> {
+        draft[field].as_array().unwrap().iter().map(|person| person["address"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(addresses("to"), ["tom@example.org", "sam@example.org"]);
+    assert_eq!(addresses("cc"), ["jo@example.org"]);
+
+    let forward = open(&mut kit, "mail/compose/forward/1").await;
+    let draft = &forward.state["drafts"]["0"];
+    assert_eq!(draft["subject"], "Fwd: Re: Dinner on Friday?");
+    assert!(draft["to"].as_array().unwrap().is_empty());
+    assert!(draft["text"].as_str().unwrap().ends_with("gets in at 19:40."));
+
+    let missing = kit.open("mail/compose/forward/99").await.answer;
+    assert_eq!(missing.unwrap_err().code, ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn a_new_mail_sent_from_the_compose_screen_starts_a_fresh_draft_with_a_sent_note() {
+    let (mut kit, _) = start(Mailbox::with_first_sync(fixture())).await;
+    open(&mut kit, "mail/compose").await;
+    let params: BTreeMap<String, Value> = [
+        ("to", json!([{"name": "Mara Lind", "address": "mara@example.org"}])),
+        ("cc", json!([])),
+        ("bcc", json!([])),
+        ("subject", json!("Tickets")),
+        ("text", json!("I got two.")),
+        ("in_reply_to", Value::Null),
+        ("references", json!([])),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_string(), value))
+    .collect();
+
+    let answered = kit.action(send_action("send-7", params)).await;
+
+    assert_eq!(answered.answer.unwrap().status, ActionStatus::Done);
+    let compose = update_of(&answered.updates, "mail/compose");
+    assert_eq!(compose.state["sent"], "“Tickets” went to Mara Lind at 12:00.".replace("12:00", "13:00"));
+    assert_eq!(compose.state["drafts"]["1"]["subject"], "");
+    assert_eq!(count(&kit, "SELECT count(*) FROM sent WHERE thread IS NULL"), 1);
 }

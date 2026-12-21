@@ -8,9 +8,15 @@ use aio_protocol::envelope::{EnvelopeError, ErrorCode};
 pub enum Error {
     /// The IMAP server or the connection to it.
     Imap(async_imap::error::Error),
-    /// An IMAP command took longer than the connector waits.
+    /// An IMAP command or a Bridge sign-in step took longer than the connector waits.
     Timeout,
     Io(std::io::Error),
+    /// Bridge's gRPC service: unreachable, or a call it refused.
+    Bridge(String),
+    /// The SMTP server or the connection to it.
+    Smtp(String),
+    /// The account is not signed in yet; the user has to answer a sign-in step.
+    NeedsUser,
     Database(rusqlite::Error),
     NotFound(String),
     Invalid(String),
@@ -32,7 +38,8 @@ impl Error {
             Error::NotFound(_) => ErrorCode::NotFound,
             Error::Invalid(_) => ErrorCode::Invalid,
             Error::Timeout => ErrorCode::Timeout,
-            Error::Imap(_) | Error::Io(_) => ErrorCode::Unavailable,
+            Error::Imap(_) | Error::Io(_) | Error::Bridge(_) | Error::Smtp(_) => ErrorCode::Unavailable,
+            Error::NeedsUser => ErrorCode::NeedsUser,
             Error::Database(_) => ErrorCode::Internal,
         };
         let mut error = EnvelopeError::new(code, self.to_string());
@@ -45,8 +52,11 @@ impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::Imap(error) => write!(formatter, "imap: {error}"),
-            Error::Timeout => write!(formatter, "the IMAP server did not answer in time"),
+            Error::Timeout => write!(formatter, "the IMAP server or Bridge did not answer in time"),
             Error::Io(error) => write!(formatter, "io: {error}"),
+            Error::Bridge(what) => write!(formatter, "bridge: {what}"),
+            Error::Smtp(what) => write!(formatter, "smtp: {what}"),
+            Error::NeedsUser => write!(formatter, "the account needs the user to sign in"),
             Error::Database(error) => write!(formatter, "database: {error}"),
             Error::NotFound(what) => write!(formatter, "not found: {what}"),
             Error::Invalid(what) => write!(formatter, "invalid: {what}"),

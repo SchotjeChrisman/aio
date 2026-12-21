@@ -26,6 +26,12 @@ if [ ! -d "$state/maildir" ]; then
 fi
 "$repo/dev/dovecot/run.sh"
 
+# Bridge's SMTP stand-in: sent mail lands in the fixture's Sent folder.
+fake_smtp_pid=$state/fake-smtp.pid
+if [ -s "$fake_smtp_pid" ]; then kill "$(cat "$fake_smtp_pid")" 2> /dev/null || true; fi
+nohup python3 "$repo/dev/fake-smtp/fake_smtp.py" "$state/maildir" 1025 > "$state/fake-smtp.log" 2>&1 &
+echo $! > "$fake_smtp_pid"
+
 in_rust cargo build --release -q -p aio-runner -p app-mail -p conn-proton
 
 mkdir -p "$shared" "$aio/processes/.staging" "$aio/runner" "$aio/apps/app-mail" "$aio/connectors/conn-proton"
@@ -51,9 +57,10 @@ install_process app-mail \
 install_process conn-proton \
   '{"name": "conn-proton", "kind": "connector", "serves": "mail", "command": ["./conn-proton"], "protocol": 1}'
 
-echo '{"connector": "conn-proton", "account": "fixture@example.org"}' > "$aio/apps/app-mail/config.json"
-echo '{"account": "fixture@example.org", "host": "127.0.0.1", "port": 1143, "user": "fixture"}' \
-  > "$aio/connectors/conn-proton/config.json"
+echo '{"connector": "conn-proton", "account": "fixture@example.org", "address": "fixture@example.org"}' \
+  > "$aio/apps/app-mail/config.json"
+echo '{"account": "fixture@example.org", "host": "127.0.0.1", "port": 1143, "user": "fixture",
+  "smtp_port": 1025, "address": "fixture@example.org"}' > "$aio/connectors/conn-proton/config.json"
 (umask 077 && python3 -c '
 import json, sys
 print(json.dumps({"conn-proton": {"imap_password": open(sys.argv[1]).read().strip()}}))

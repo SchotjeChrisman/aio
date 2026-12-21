@@ -8,7 +8,7 @@ use async_imap::extensions::idle::IdleResponse;
 use crate::error::{Error, log};
 use crate::imap::{self, ImapLogin};
 
-type IdleHandle = async_imap::extensions::idle::Handle<tokio::net::TcpStream>;
+type IdleHandle = async_imap::extensions::idle::Handle<Box<dyn imap::ImapStream>>;
 
 pub const INBOX: &str = "INBOX";
 

@@ -14,6 +14,10 @@
         "params": {
           "additionalProperties": true,
           "type": "object"
+        },
+        "queueable": {
+          "description": "Copied from the action's declaration: the client may keep the call in its outbox\nwhile the runner is out of reach (SPEC 7.3).",
+          "type": "boolean"
         }
       },
       "required": [
@@ -2503,6 +2507,28 @@
       "title": "MonthProps",
       "type": "object"
     },
+    "NeedsUserMessage": {
+      "description": "An account of `app` needs the user (SPEC 8.6): the client shows it as a notification;\nthe app's own screen draws the step.",
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "app": {
+          "description": "The app's process name.",
+          "type": "string"
+        },
+        "step": {
+          "description": "The connector's step as it sent it (`kind` plus its fields)."
+        }
+      },
+      "required": [
+        "app",
+        "account",
+        "step"
+      ],
+      "title": "NeedsUserMessage",
+      "type": "object"
+    },
     "NoticeProps": {
       "properties": {
         "text": {
@@ -3200,6 +3226,13 @@
             "null"
           ]
         },
+        "secret": {
+          "description": "Hides what is typed, for a password a connector asks for (SPEC 8.6).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "value": {
           "type": "string"
         }
@@ -3352,6 +3385,9 @@
     "hello": {
       "$ref": "#/$defs/HelloMessage"
     },
+    "needs_user": {
+      "$ref": "#/$defs/NeedsUserMessage"
+    },
     "open": {
       "$ref": "#/$defs/OpenMessage"
     },
@@ -3381,7 +3417,8 @@
     "apps",
     "screen_message",
     "patch",
-    "result"
+    "result",
+    "needs_user"
   ],
   "title": "ClientTypes",
   "type": "object"

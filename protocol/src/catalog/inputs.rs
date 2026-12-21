@@ -39,6 +39,9 @@ pub struct TextFieldProps {
     pub error: Option<Bound<String>>,
     #[serde(default)]
     pub disabled: Bound<bool>,
+    /// Hides what is typed, for a password a connector asks for (SPEC 8.6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<bool>,
 }
 
 /// Chosen people as chips, then what is being typed, with `suggestions` for it below.

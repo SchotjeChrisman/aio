@@ -12,12 +12,36 @@ use crate::Mail;
 use crate::store::{self, Body, INBOX};
 
 pub async fn sync_inbox(context: Context, mail: &Mail) -> Result<(), Error> {
+    sync_folder(&context, mail, INBOX).await
+}
+
+/// The Sent folder brings the server's copy of each mail sent, which joins its thread. A
+/// failure only delays that, so it is logged and the caller goes on.
+pub async fn sync_sent(context: &Context, mail: &Mail) {
+    if let Err(error) = sync_folder(context, mail, &mail.config.sent_folder).await {
+        eprintln!("app-mail: syncing the Sent folder failed: {error}");
+    }
+}
+
+/// The inbox, then the Sent folder: the periodic sync.
+pub async fn sync_all(context: Context, mail: &Mail) -> Result<(), Error> {
+    sync_inbox(context.clone(), mail).await?;
+    sync_sent(&context, mail).await;
+    Ok(())
+}
+
+async fn sync_folder(context: &Context, mail: &Mail, folder: &str) -> Result<(), Error> {
     let _one_at_a_time = mail.exclusive.lock().await;
-    let cursor = context.read(|connection| store::cursor(connection, INBOX)).await?;
-    let request = SyncRequest { account: mail.config.account.clone(), folder: INBOX.into(), cursor };
+    let cursor = context.read({
+        let folder = folder.to_string();
+        move |connection| store::cursor(connection, &folder)
+    })
+    .await?;
+    let request = SyncRequest { account: mail.config.account.clone(), folder: folder.into(), cursor };
     let changes: SyncChanges = context.call(&mail.config.connector, mail::SYNC, &request).await?;
-    let bodies = fetch_new_bodies(&context, mail, &changes).await?;
-    context.write(move |transaction| store::apply_sync(transaction, INBOX, &changes, &bodies)).await
+    let bodies = fetch_new_bodies(context, mail, folder, &changes).await?;
+    let folder = folder.to_string();
+    context.write(move |transaction| store::apply_sync(transaction, &folder, &changes, &bodies)).await
 }
 
 const FIRST_RETRY: Duration = Duration::from_secs(1);
@@ -48,11 +72,17 @@ pub async fn sync_on_change(context: Context, mail: &Mail, event: Value) -> Resu
     sync_inbox(context, mail).await
 }
 
-async fn fetch_new_bodies(context: &Context, mail: &Mail, changes: &SyncChanges) -> Result<HashMap<String, Body>, Error> {
+async fn fetch_new_bodies(
+    context: &Context,
+    mail: &Mail,
+    folder: &str,
+    changes: &SyncChanges,
+) -> Result<HashMap<String, Body>, Error> {
     let present = if changes.reset {
         Default::default()
     } else {
-        context.read(|connection| store::present_ids(connection, INBOX)).await?
+        let folder = folder.to_string();
+        context.read(move |connection| store::present_ids(connection, &folder)).await?
     };
     let mut bodies = HashMap::new();
     for header in changes.changed.iter().filter(|header| !present.contains(&header.id)) {

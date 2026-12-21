@@ -1,6 +1,7 @@
 //! The mail connector contract (SPEC 8.1): the requests an app of kind `mail` sends its
 //! connector, and their answers. Every call carries `account`.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::link::ActionStatus;
@@ -9,6 +10,8 @@ pub const FOLDERS: &str = "mail.folders";
 pub const SYNC: &str = "mail.sync";
 pub const MESSAGE: &str = "mail.message";
 pub const FLAG: &str = "mail.flag";
+/// Sends a [`MailDraft`] once per action id ([`SendRequest`], answered with a [`ChangeResult`]).
+pub const SEND: &str = "mail.send";
 /// Event, connector to app, with [`MailChanged`]: something in a folder changed; it
 /// carries no content, the app syncs with its cursor.
 pub const CHANGED: &str = "mail.changed";
@@ -90,11 +93,24 @@ pub struct MailMessage {
     pub html: Option<String>,
 }
 
-/// The answer to a change (`mail.flag`): `done`, or `unknown` when an earlier try with the
-/// same id started and never recorded its end (SPEC 7.2).
+/// The answer to a change (`mail.flag`, `mail.send`): `done`, `failed` with the server's
+/// reason, or `unknown` when an earlier try with the same id started and never recorded its
+/// end (SPEC 7.2).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ChangeResult {
     pub status: ActionStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+impl ChangeResult {
+    pub fn of(status: ActionStatus) -> Self {
+        ChangeResult { status, reason: None }
+    }
+
+    pub fn failed(reason: String) -> Self {
+        ChangeResult { status: ActionStatus::Failed, reason: Some(reason) }
+    }
 }
 
 /// Marks a message read or unread. `action` is the client's action id, the connector's
@@ -111,4 +127,48 @@ pub struct FlagRequest {
 pub struct MailChanged {
     pub account: String,
     pub folder: String,
+}
+
+/// A mail to send: the params of the action `mail.send` and the draft the connector sends.
+/// A reply carries the Message-IDs it answers, without angle brackets.
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct MailDraft {
+    pub to: Vec<DraftAddress>,
+    #[serde(default)]
+    pub cc: Vec<DraftAddress>,
+    #[serde(default)]
+    pub bcc: Vec<DraftAddress>,
+    pub subject: String,
+    pub text: String,
+    #[serde(default)]
+    pub in_reply_to: Option<String>,
+    #[serde(default)]
+    pub references: Vec<String>,
+}
+
+/// A recipient as the Recipients field holds one (a catalog `Person` with its address).
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, PartialEq)]
+pub struct DraftAddress {
+    #[serde(default)]
+    pub name: Option<String>,
+    pub address: String,
+}
+
+/// `mail.send`: `action` is the client's action id, the connector's idempotency key (SPEC 7.2).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SendRequest {
+    pub account: String,
+    pub action: String,
+    /// The mail's Message-ID, without angle brackets: made by the app, so its copy can tell
+    /// the mail when it syncs back from the Sent folder.
+    pub message_id: String,
+    pub draft: MailDraft,
+}
+
+impl MailDraft {
+    /// The JSON schema of the draft, for the `params` of the action that sends it.
+    pub fn schema() -> serde_json::Value {
+        schemars::schema_for!(MailDraft).to_value()
+    }
 }

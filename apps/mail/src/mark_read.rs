@@ -57,8 +57,8 @@ pub async fn mark_read(context: Context, mail: &Mail, action: ActionRequest) -> 
             seen: read,
         };
         match context.call::<_, ChangeResult>(&mail.config.connector, mail::FLAG, &request).await {
-            Ok(ChangeResult { status: ActionStatus::Done }) => flagged.push(row),
-            Ok(ChangeResult { status }) => {
+            Ok(ChangeResult { status: ActionStatus::Done, .. }) => flagged.push(row),
+            Ok(ChangeResult { status, .. }) => {
                 result = outcome(status, Some(format!("the mail service answered {status:?} for a message")));
                 break;
             }

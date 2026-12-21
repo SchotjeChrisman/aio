@@ -10,9 +10,23 @@ test-faults = []
 [dependencies]
 aio-protocol.workspace = true
 async-imap.workspace = true
+hyper-util.workspace = true
+lettre.workspace = true
 mail-parser.workspace = true
+prost.workspace = true
 rusqlite.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+tokio-rustls.workspace = true
+tonic.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+# The fake Bridge serves TLS with a Bridge-style self-signed CA certificate.
+rcgen.workspace = true
+tonic = { workspace = true, features = ["server"] }
+
+[build-dependencies]
+tonic-prost-build.workspace = true

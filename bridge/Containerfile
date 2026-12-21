@@ -1,0 +1,38 @@
+# Proton Mail Bridge for AIO: Proton's signed .deb on Debian, run headless with its gRPC service
+# so conn-proton drives sign-in (SPEC 8.7). Build: podman build -t aio-bridge bridge/
+FROM docker.io/library/debian:trixie-slim
+
+ARG BRIDGE_VERSION=3.27.2
+# Proton's Bridge signing key (bridge_pubkey.gpg, the same file on the GitHub release and on
+# proton.me/download/bridge/). A key with another fingerprint fails the build.
+ARG BRIDGE_KEY_FINGERPRINT=D51E64D3E63EDC3EEF7864CEE2C75D68E6234B07
+ARG RELEASE_URL=https://github.com/ProtonMail/proton-bridge/releases/download/v${BRIDGE_VERSION}
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl gpg gpgv gpg-agent pass socat openssl \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN set -eu; \
+    work=$(mktemp -d); cd "$work"; \
+    deb="protonmail-bridge_${BRIDGE_VERSION}-1_amd64.deb"; \
+    curl -fsSLO "$RELEASE_URL/$deb" -O "$RELEASE_URL/$deb.sig" -O "$RELEASE_URL/bridge_pubkey.gpg"; \
+    found=$(gpg --with-colons --show-keys bridge_pubkey.gpg | awk -F: '/^fpr/ { print $10; exit }'); \
+    [ "$found" = "$BRIDGE_KEY_FINGERPRINT" ] || { echo "bridge_pubkey.gpg has fingerprint $found" >&2; exit 1; }; \
+    gpg --dearmor < bridge_pubkey.gpg > keyring.gpg; \
+    gpgv --keyring ./keyring.gpg "$deb.sig" "$deb"; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends "./$deb"; \
+    apt-get purge -y curl; apt-get autoremove -y; \
+    rm -rf /var/lib/apt/lists/* "$work"
+
+COPY entrypoint.sh /usr/local/bin/aio-bridge
+RUN chmod 0755 /usr/local/bin/aio-bridge
+
+# The home holds Bridge's vault, its keychain (pass and GPG) and its cache: the volume's
+# outside/bridge in production. The socket folder is shared with the AIO container.
+ENV HOME=/bridge
+VOLUME ["/bridge", "/run/bridge-socket"]
+# IMAP and SMTP, forwarded to Bridge's 127.0.0.1-only listeners; both use STARTTLS.
+EXPOSE 143 25
+
+ENTRYPOINT ["/usr/local/bin/aio-bridge"]

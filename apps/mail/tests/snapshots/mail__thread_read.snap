@@ -1,5 +1,6 @@
 ---
 source: apps/mail/tests/mail.rs
+assertion_line: 257
 expression: "open(&mut kit, OFFICE).await"
 ---
 {
@@ -8,12 +9,37 @@ expression: "open(&mut kit, OFFICE).await"
   "catalog": 1,
   "root": "page",
   "state": {
+    "drafts": {
+      "0": {
+        "bcc": [],
+        "cc": [],
+        "in_reply_to": "statement@example.org",
+        "references": [
+          "statement@example.org"
+        ],
+        "sending": false,
+        "subject": "Re: Annual statement",
+        "text": "",
+        "to": [
+          {
+            "address": "office@example.org",
+            "name": null
+          }
+        ],
+        "typing": {
+          "bcc": "",
+          "cc": "",
+          "to": ""
+        }
+      }
+    },
     "thread": {
       "count": "1 mail",
       "messages": [
         {
           "address": "office@example.org",
           "body": "<p>Your annual statement is ready.</p>",
+          "own": false,
           "recipients": "to Sam Reed, jo@example.org",
           "sender": "office@example.org",
           "time": "7 Dec"
@@ -25,6 +51,72 @@ expression: "open(&mut kit, OFFICE).await"
     }
   },
   "elements": {
+    "composer": {
+      "type": "Composer",
+      "props": {
+        "placeholder": "Reply to office@example.org",
+        "value": {
+          "$bindState": "/drafts/0/text"
+        },
+        "sendLabel": "Send"
+      },
+      "on": {
+        "forward": {
+          "action": "navigate",
+          "params": {
+            "screen": "mail/compose/forward/3"
+          }
+        },
+        "replyAll": {
+          "action": "navigate",
+          "params": {
+            "screen": "mail/compose/reply-all/3"
+          }
+        },
+        "submit": {
+          "action": "mail.send",
+          "params": {
+            "bcc": {
+              "$state": "/drafts/0/bcc"
+            },
+            "cc": {
+              "$state": "/drafts/0/cc"
+            },
+            "in_reply_to": {
+              "$state": "/drafts/0/in_reply_to"
+            },
+            "references": {
+              "$state": "/drafts/0/references"
+            },
+            "subject": {
+              "$state": "/drafts/0/subject"
+            },
+            "text": {
+              "$state": "/drafts/0/text"
+            },
+            "to": {
+              "$state": "/drafts/0/to"
+            },
+            "typing": {
+              "$state": "/drafts/0/typing"
+            }
+          },
+          "optimistic": [
+            {
+              "op": "replace",
+              "path": "/drafts/0/text",
+              "value": ""
+            },
+            {
+              "op": "replace",
+              "path": "/drafts/0/sending",
+              "value": true
+            }
+          ],
+          "queueable": true
+        }
+      }
+    },
     "content": {
       "type": "Column",
       "props": {
@@ -32,7 +124,9 @@ expression: "open(&mut kit, OFFICE).await"
       },
       "children": [
         "head",
-        "mails"
+        "mails",
+        "composer",
+        "sending"
       ]
     },
     "count": {
@@ -88,7 +182,9 @@ expression: "open(&mut kit, OFFICE).await"
         "body": {
           "$state": "/thread/messages/0/body"
         },
-        "own": false
+        "own": {
+          "$state": "/thread/messages/0/own"
+        }
       }
     },
     "mails": {
@@ -126,7 +222,8 @@ expression: "open(&mut kit, OFFICE).await"
               "path": "/thread/read",
               "value": true
             }
-          ]
+          ],
+          "queueable": true
         }
       },
       "visible": {
@@ -159,7 +256,8 @@ expression: "open(&mut kit, OFFICE).await"
               "path": "/thread/read",
               "value": false
             }
-          ]
+          ],
+          "queueable": true
         }
       },
       "visible": {
@@ -173,6 +271,16 @@ expression: "open(&mut kit, OFFICE).await"
         "header",
         "content"
       ]
+    },
+    "sending": {
+      "type": "OutboxStatus",
+      "props": {
+        "text": "Sending…",
+        "failed": false
+      },
+      "visible": {
+        "$state": "/drafts/0/sending"
+      }
     },
     "subject": {
       "type": "Text",
