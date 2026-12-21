@@ -10,10 +10,6 @@ import '../session/client_session.dart';
 
 /// The approved desktop screens' mail list width.
 const listPaneWidth = 300.0;
-
-/// The thread column's width beside the agent panel in the approved Opened mail screen; wider
-/// lines are hard to read.
-const _readingColumnMaxWidth = 544.0;
 const _readingPanePadding = EdgeInsets.fromLTRB(AioSpace.s24, AioSpace.s14, AioSpace.s24, AioSpace.s20);
 const _nothingSelected = 'Nothing selected';
 
@@ -43,31 +39,15 @@ class AppPanes extends StatelessWidget {
             children: [
               Container(
                 width: listPaneWidth,
-                decoration: BoxDecoration(
-                  color: colours.raised,
-                  border: Border(top: edge, right: edge),
-                ),
+                decoration: BoxDecoration(color: colours.raised, border: Border(top: edge, right: edge)),
                 child: ScreenView(key: ValueKey(start), session: session, screen: start, hasShellHeader: true),
               ),
               Expanded(
                 child: Padding(
                   padding: _readingPanePadding,
                   child: selected == null
-                      ? Center(
-                          child: Text(_nothingSelected, style: AioType.s14Regular.copyWith(color: colours.muted)),
-                        )
-                      : Align(
-                          alignment: Alignment.topLeft,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: _readingColumnMaxWidth),
-                            child: ScreenView(
-                              key: ValueKey(selected),
-                              session: session,
-                              screen: selected,
-                              hasShellHeader: true,
-                            ),
-                          ),
-                        ),
+                      ? Center(child: Text(_nothingSelected, style: AioType.s14Regular.copyWith(color: colours.muted)))
+                      : ScreenView(key: ValueKey(selected), session: session, screen: selected, hasShellHeader: true),
                 ),
               ),
             ],
