@@ -9,7 +9,7 @@ state=$repo/dev/state
 aio=$state/aio
 # Like /var/lib/aio-unlock/shared (SPEC 1): mounted as a folder, so atomic replaces stay visible.
 shared=$state/shared
-rust_image=docker.io/library/rust:1.99
+rust_image=localhost/aio-rust-build
 runner_container=aio-dev-runner
 listen=0.0.0.0:8443
 
@@ -17,6 +17,9 @@ in_rust() {
   podman run --rm -v "$repo":/work:Z -v "$HOME/.cache/aio-cargo":/usr/local/cargo/registry:Z \
     -w /work "$rust_image" "$@"
 }
+
+# AIO's Rust build image (protoc, Bridge's bridge.proto); a rebuild with nothing changed is cached.
+podman build -q -t "$rust_image" "$repo/dev/rust-build" > /dev/null
 
 if [ ! -d "$state/maildir" ]; then
   python3 "$repo/dev/fixture/make_maildir.py"

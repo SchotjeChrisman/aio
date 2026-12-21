@@ -1,14 +1,16 @@
 #!/bin/sh
 # Writes protocol.schema.json from the Rust types and the client's Dart props from it.
-# Rust runs in the rust:1.99 podman image; quicktype runs through npx.
+# Rust runs in AIO's Rust build image (dev/rust-build); quicktype runs through npx.
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
 schema="$repo/protocol/protocol.schema.json"
 dart="$repo/client/lib/protocol/catalog.g.dart"
 link_dart="$repo/client/lib/protocol/link.g.dart"
 
+rust_image=localhost/aio-rust-build
+podman build -q -t "$rust_image" "$repo/dev/rust-build" > /dev/null
 podman run --rm -v "$repo":/work:Z -v "$HOME/.cache/aio-cargo":/usr/local/cargo/registry:Z \
-    -w /work docker.io/library/rust:1.99 \
+    -w /work "$rust_image" \
     cargo run -q -p aio-protocol --bin write_schema > "$schema.new"
 mv "$schema.new" "$schema"
 

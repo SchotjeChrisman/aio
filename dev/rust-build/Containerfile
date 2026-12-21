@@ -1,0 +1,19 @@
+# AIO's Rust build image: rust:1.99 plus protoc (Debian's protobuf-compiler), rustfmt and
+# clippy, and Proton Bridge's gRPC definition, fetched from its pinned tag and checked,
+# because the GPLv3 file is not kept in AIO's repository.
+FROM docker.io/library/rust:1.99
+
+ARG BRIDGE_TAG=v3.27.2
+ARG BRIDGE_PROTO_SHA256=4a37280288048518e2a236d205110e94fa2cd073833264760d2828b1ee25f187
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends protobuf-compiler \
+    && rm -rf /var/lib/apt/lists/*
+RUN rustup component add rustfmt clippy
+
+ENV AIO_BRIDGE_PROTO=/usr/local/share/aio/bridge.proto
+RUN mkdir -p "$(dirname "$AIO_BRIDGE_PROTO")" \
+    && curl --fail --silent --show-error --location --proto '=https' \
+        "https://raw.githubusercontent.com/ProtonMail/proton-bridge/${BRIDGE_TAG}/internal/frontend/grpc/bridge.proto" \
+        --output "$AIO_BRIDGE_PROTO" \
+    && echo "${BRIDGE_PROTO_SHA256}  ${AIO_BRIDGE_PROTO}" | sha256sum --check --strict
